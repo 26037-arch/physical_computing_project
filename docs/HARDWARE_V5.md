@@ -147,7 +147,7 @@ p == U : FLIP → FLIP
 
 | 상태 | LOAD | 줄 | LCD |
 |---|---|---|---|
-| 비어 있음 | 후드 LOAD, 리프터 DOWN | `HOOD LOAD` `READY TO LOAD` | `PLACE CUBE SOLVED` / `WHITE DOWN GRN FRONT` |
+| 비어 있음 | 후드 LOAD, 리프터 DOWN | `HOOD LOAD` `READY TO LOAD` | `PUT SOLVED CUBE` / `WHT DOWN GRN FRT` |
 | 비어 있음·후드 LOAD (큐브 넣음) | 후드 OPEN → loaded, ori = z2 | `HOOD OPEN` `LOADED` | `CUBE LOADED` / `SCRAMBLE / SOLVE` |
 | 장착됨 | 후드 LOAD → 손으로 꺼냄 | `EJECT` `HOOD LOAD` `EJECTED` | `REMOVE CUBE` |
 
@@ -207,8 +207,8 @@ TURN 이 90° 에 가깝다는 결론은 이상 모델에서만 성립한다. �
 | D2 | STEP (A4988) | 컵 모터. 200 스텝 = 90° (1/4 마이크로스텝) |
 | D7 | DIR | `CW_LEVEL` HIGH = 위에서 봐서 시계 |
 | D6 | EN (A4988 ENABLE, LOW = 켬) | 항상 켠다 — 끄면 로터가 풀려 컵 영점(`J` 로 맞춘 값)을 잃는다 |
-| D8 | 후드 서보 MG996R | CLOSE 15 / OPEN 75 / FLIP 105 / LOAD 135° |
-| D9 | 리프터 서보 SG90 | 0 = 아래, 180 = 위 |
+| D8 | 후드 서보 MG996R | CLOSE 140 / OPEN 70 / FLIP 50 / LOAD 50° (실물 측정 2026-11-28, 설계 15/75/105/135) |
+| D9 | 리프터 서보 SG90 | 75 = 아래, 140 = 위 (실물 측정 2026-11-28, 설계 0/180) |
 | A2 | 버튼 1 (풀업) | 짧게 = 섞기/풀기, 1.2 s = LOAD 단계 |
 | A3 | 부저 | |
 | A4/A5 | LCD1602 I2C 0x27 | |
