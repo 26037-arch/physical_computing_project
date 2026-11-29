@@ -1,0 +1,181 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: KR6; src: url(NotoKR600.ttf); }
+@font-face { font-family: KR8; src: url(NotoKR800.ttf); }
+@font-face { font-family: Mono; src: url(consola.ttf); }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #04050A; }
+canvas { position: absolute; left: 0; top: 0; }
+#fade { position: absolute; inset: 0; background: #04050A; opacity: 0; }
+#info { position: absolute; left: 1060px; top: 0; height: 1080px; width: 860px; display: flex; flex-direction: column; justify-content: center; }
+#info .ln { opacity: 0; will-change: transform; }
+#gh { white-space: nowrap; font-family: Mono; font-size: 28px; color: #9aa3b4; letter-spacing: 0.2px; display: flex; align-items: center; gap: 14px; }
+#gh svg { width: 32px; height: 32px; fill: #9aa3b4; }
+#bar { height: 3px; width: 0; background: #e8c35a; margin: 30px 0 30px 0; }
+#names { font-family: KR6; font-size: 44px; color: #eceef2; letter-spacing: 0.5px; }
+#names b { font-family: KR6; font-weight: normal; color: #e8c35a; margin-right: 12px; }
+#names .sp { display: inline-block; width: 40px; }
+#title { font-family: KR8; font-size: 62px; color: #ffffff; margin-top: 14px; letter-spacing: -0.5px; }
+</style></head>
+<body>
+<div id="info">
+  <div class="ln" id="gh"><svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>github.com/26037-arch/physical_computing_project</div>
+  <div id="bar"></div>
+  <div class="ln" id="names"><b>1103</b>김재혁<span class="sp"></span><b>1105</b>나준우</div>
+  <div class="ln" id="title">CFOP 큐브 풀이 로봇 만들기</div>
+</div>
+<div id="fade"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+const W = 1920, H = 1080;
+const P = {                       // 장면·시간 설정 (렌더 드라이버가 덮어쓸 수 있다)
+  az0: -150, el0: 38, dist0: 1080, fov: 30, orbit: 140, distEnd: 820, elEnd: 20,
+  sx0: 310, sy0: 70, sx1: 400, sy1: 10,   // setViewOffset (양수 = 장면이 왼쪽/위로)
+  pre: -90,                        // 아래층·컵의 처음 어긋남 (도)
+  turn: [0.4, 1.8], hoodOpen: [1.9, 2.7], shift: [0.0, 5.4],
+  text: [2.15, 2.45, 2.75], textDur: 0.5, len: 5.867, fadeOut: 0.45,
+};
+const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const easeIO = (x) => x <= 0 ? 0 : x >= 1 ? 1 : (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const span = (t, [a, b]) => (t - a) / (b - a);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.setClearColor(0x04050a, 1);
+renderer.sortObjects = true;
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+const scene = new THREE.Scene();
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-0.6, -1, 1.4); scene.add(sun);
+const sun2 = new THREE.DirectionalLight(0xbfd4ff, 0.35); sun2.position.set(1, 0.8, 0.3); scene.add(sun2);
+const camera = new THREE.PerspectiveCamera(P.fov, W / H, 5, 5000);
+camera.up.set(0, 0, 1);
+
+const GLASS = { color: 0x7d91ab, opacity: 0.085 }, EDGE = { color: 0xaebfd6, opacity: 0.36 };
+const HILITE = { color: 0x5aa3ec, opacity: 0.42 }, HEDGE = { color: 0x9ccaf5, opacity: 0.75 };
+const glassMats = [];             // {mesh, edge, hi}
+function glassMesh(geom, hi) {
+  const m = new THREE.MeshLambertMaterial({ color: GLASS.color, transparent: true, opacity: GLASS.opacity, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geom, m);
+  const eg = new THREE.EdgesGeometry(geom, 28);
+  const lm = new THREE.LineBasicMaterial({ color: EDGE.color, transparent: true, opacity: EDGE.opacity, depthWrite: false });
+  const line = new THREE.LineSegments(eg, lm);
+  const g = new THREE.Group(); g.add(mesh); g.add(line);
+  glassMats.push({ m, lm, hi: !!hi });
+  return g;
+}
+function setHilite(k) {           // k: 0 = 유리, 1 = 파란 강조
+  const c1 = new THREE.Color(GLASS.color), c2 = new THREE.Color(HILITE.color);
+  const e1 = new THREE.Color(EDGE.color), e2 = new THREE.Color(HEDGE.color);
+  for (const g of glassMats) if (g.hi) {
+    g.m.color.copy(c1).lerp(c2, k); g.m.opacity = GLASS.opacity + (HILITE.opacity - GLASS.opacity) * k;
+    g.lm.color.copy(e1).lerp(e2, k); g.lm.opacity = EDGE.opacity + (HEDGE.opacity - EDGE.opacity) * k;
+  }
+}
+const M4 = (a) => new THREE.Matrix4().fromArray(a);
+function meshGeom(md) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(md.positions, 3)); g.setIndex(md.indices); return g; }
+function pieceGeom(p) {
+  if (p.finished_mesh) return meshGeom(p.finished_mesh);
+  const s = new THREE.Shape(p.outline.map(([u, v]) => new THREE.Vector2(u, v)));
+  for (const h of p.holes) { const pa = new THREE.Path(); pa.absarc(h.c[0], h.c[1], h.d / 2, 0, Math.PI * 2, true); s.holes.push(pa); }
+  for (const c of p.cutouts) s.holes.push(new THREE.Path(c.map(([u, v]) => new THREE.Vector2(u, v))));
+  return new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false, curveSegments: 16 });
+}
+function fin(g, m) { g.applyMatrix4(M4(m)); const f = g.index ? g.toNonIndexed() : g; f.computeVertexNormals(); return f; }
+
+const root = new THREE.Group(); scene.add(root);
+const cupGroup = new THREE.Group(), hoodGroup = new THREE.Group();
+root.add(cupGroup); root.add(hoodGroup);
+let AX = null, HOOD = null, cube = null, bottom = null, CENTER = null;
+
+function buildCube(matrix) {
+  const S = 19, colors = { px: 0xe8922e, nx: 0xd0263a, py: 0x2a6fd6, ny: 0x2db45d, pz: 0xe8d84a, nz: 0xe9e9e3 };
+  const cg = new THREE.Group(); cg.matrixAutoUpdate = false; cg.matrix.copy(M4(matrix));
+  const top = new THREE.Group(); bottom = new THREE.Group(); cg.add(top); cg.add(bottom);
+  const body = new THREE.MeshLambertMaterial({ color: 0x0c0d10 });
+  const box = new THREE.BoxGeometry(S - 0.6, S - 0.6, S - 0.6);
+  const st = new THREE.PlaneGeometry(S - 3.2, S - 3.2);
+  const smat = {}; for (const k in colors) smat[k] = new THREE.MeshLambertMaterial({ color: colors[k], side: THREE.DoubleSide });
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+    const q = new THREE.Group(); q.position.set(i * S, j * S, k * S);
+    q.add(new THREE.Mesh(box, body));
+    const add = (key, pos, rot) => { const m = new THREE.Mesh(st, smat[key]); m.position.copy(pos); m.rotation.set(rot[0], rot[1], rot[2]); q.add(m); };
+    const h = S / 2 - 0.25;
+    if (i === 1) add('px', new THREE.Vector3(h, 0, 0), [0, Math.PI / 2, 0]);
+    if (i === -1) add('nx', new THREE.Vector3(-h, 0, 0), [0, -Math.PI / 2, 0]);
+    if (j === 1) add('py', new THREE.Vector3(0, h, 0), [-Math.PI / 2, 0, 0]);
+    if (j === -1) add('ny', new THREE.Vector3(0, -h, 0), [Math.PI / 2, 0, 0]);
+    if (k === 1) add('pz', new THREE.Vector3(0, 0, h), [0, 0, 0]);
+    if (k === -1) add('nz', new THREE.Vector3(0, 0, -h), [Math.PI, 0, 0]);
+    (k === -1 ? bottom : top).add(q);
+  }
+  return cg;
+}
+
+async function init() {
+  const w = await (await fetch('assembly_web.json')).json();
+  const isCup = (inst) => /^(H0|P01|P02|COUPLER)/.test(inst);
+  const isHood = (inst) => /^(K0|MG996R-HORN)/.test(inst);
+  for (const p of w.pieces) {
+    const g = glassMesh(fin(pieceGeom(p), p.matrix), isCup(p.inst));
+    (isCup(p.inst) ? cupGroup : isHood(p.inst) ? hoodGroup : root).add(g);
+  }
+  for (const p of w.parts) {
+    if (p.inst === 'CUBE') { cube = buildCube(p.matrix); cupGroup.parent.add(cube); continue; }
+    let g0;
+    if (p.kind === 'mesh' && p.mesh) g0 = meshGeom(p.mesh);
+    else if (p.kind === 'box') g0 = new THREE.BoxGeometry(...p.size);
+    else continue;
+    const g = glassMesh(fin(g0, p.matrix), isCup(p.inst) || p.inst === 'NEMA17');
+    (isCup(p.inst) ? cupGroup : isHood(p.inst) ? hoodGroup : root).add(g);
+  }
+  const cm = M4(w.parts.find((p) => p.inst === 'CUBE').matrix);
+  CENTER = new THREE.Vector3().setFromMatrixPosition(cm);
+  AX = new THREE.Vector3(cm.elements[8], cm.elements[9], cm.elements[10]).normalize();
+  HOOD = { p: new THREE.Vector3(...w.motion.hood.axis_point_world), d: new THREE.Vector3(...w.motion.hood.axis_dir_world).normalize(),
+    close: (w.motion.hood.close_deg - w.motion.hood.open_deg) * Math.PI / 180 };
+  await document.fonts.ready;
+  window.READY = true;
+}
+function rotAbout(obj, p, d, ang) {   // 월드 축 (p, d) 둘레 회전을 그룹 행렬로
+  const m = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)
+    .multiply(new THREE.Matrix4().makeRotationAxis(d, ang))
+    .multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+  obj.matrixAutoUpdate = false; obj.matrix.copy(m);
+}
+
+window.renderAt = function (t) {
+  // 컵(스텝 모터) 회전: pre° → 0°
+  const kt = easeIO(span(t, P.turn));
+  const cupAng = P.pre * (1 - kt) * Math.PI / 180;
+  rotAbout(cupGroup, CENTER, AX, cupAng);
+  bottom.rotation.set(0, 0, cupAng);   // 큐브 국소 z = 컵 축
+  // 강조: 처음부터 파랗고, 회전이 끝나면 유리로
+  setHilite(1 - ease((t - P.turn[1]) / 0.5));
+  // 후드: 닫힘 → 열림
+  const ho = ease(span(t, P.hoodOpen));
+  rotAbout(hoodGroup, HOOD.p, HOOD.d, HOOD.close * (1 - ho));
+  // 카메라: 큐브 중심 둘레 궤도
+  const u = t / P.len, ko = easeIO(Math.min(1, u * 1.05));
+  const az = (P.az0 + P.orbit * (0.55 * u + 0.45 * ko)) * Math.PI / 180;
+  const el = (P.el0 + (P.elEnd - P.el0) * ko) * Math.PI / 180;
+  const dist = P.dist0 + (P.distEnd - P.dist0) * ko;
+  camera.position.set(CENTER.x + dist * Math.cos(el) * Math.cos(az), CENTER.y + dist * Math.cos(el) * Math.sin(az), CENTER.z + dist * Math.sin(el));
+  camera.lookAt(CENTER);
+  const ks = easeIO(span(t, P.shift));
+  camera.setViewOffset(W, H, P.sx0 + (P.sx1 - P.sx0) * ks, P.sy0 + (P.sy1 - P.sy0) * ks, W, H);
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  // 글자
+  const ids = ['gh', 'names', 'title'];
+  ids.forEach((id, i) => {
+    const k = easeIO((t - P.text[i]) / P.textDur);
+    const el2 = document.getElementById(id); el2.style.opacity = k; el2.style.transform = `translateX(${(1 - k) * 40}px)`;
+  });
+  document.getElementById('bar').style.width = (220 * easeIO((t - P.text[0] - 0.15) / 0.6)) + 'px';
+  document.getElementById('fade').style.opacity = Math.max(0, Math.min(1, (t - (P.len - P.fadeOut)) / P.fadeOut));
+  return true;
+};
+init().catch((e) => { document.body.innerHTML = '<pre style="color:red">' + e.stack + '</pre>'; window.ERR = String(e); });
+</script>
+</body></html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: KR5; src: url(NotoKR500.ttf); }
+@font-face { font-family: KR6; src: url(NotoKR600.ttf); }
+@font-face { font-family: KR8; src: url(NotoKR800.ttf); }
+@font-face { font-family: Mono; src: url(jbm400.woff2); font-weight: 400; }
+@font-face { font-family: Mono; src: url(jbm500.woff2); font-weight: 500; }
+@font-face { font-family: Mono; src: url(jbm700.woff2); font-weight: 700; }
+:root { --fg: #eceef2; --dim: #8b92a3; --dim2: #5a6170; --red: #ec4d5a; --yel: #f0c75e; --blue: #6aaef0; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #05060a; color: var(--fg); }
+canvas { position: absolute; left: 0; top: 0; }
+.L { position: absolute; will-change: transform, opacity; }
+.mono { font-family: Mono, KR5; }
+.lbl { font: 400 22px Mono, KR5; color: var(--dim); letter-spacing: .3px; }
+#vig { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 46%, rgba(0,0,0,0) 55%, rgba(0,0,0,.5) 100%); }
+#glow { position: absolute; width: 400px; height: 400px; margin: -200px 0 0 -200px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255,246,220,1) 0%, rgba(255,226,150,.55) 9%, rgba(240,199,94,.16) 28%, rgba(240,199,94,0) 62%); }
+#fade { position: absolute; inset: 0; background: #05060a; opacity: 0; }
+#sec { left: 64px; top: 44px; font: 400 22px Mono; color: var(--dim); white-space: pre; letter-spacing: .4px; }
+#subs { left: 0; right: 0; bottom: 40px; text-align: center; font: 42px/58px KR6; color: var(--fg); text-shadow: 0 2px 14px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.9); }
+/* title */
+#ttl { left: 150px; top: 350px; }
+#ttl h1 { margin: 0; font: 96px/1.1 KR8; letter-spacing: -1px; white-space: nowrap; }
+#ttl h1 span { display: inline-block; }
+#ttl .s1 { margin-top: 36px; font: 34px KR5; color: #9aa0ad; white-space: nowrap; }
+#ttl .s2 { margin-top: 30px; font: 400 21px Mono; color: var(--dim2); white-space: nowrap; }
+#ttl .s2 b { font-weight: 400; color: var(--dim2); }
+#ttl .s2 b.on { color: #d8dce4; }
+#ttl .s2 b.cur { color: var(--yel); }
+/* cfop */
+#cfL { left: 120px; top: 250px; }
+#cfL .v { font: 500 46px Mono; margin: 6px 0 14px; white-space: nowrap; }
+#cfL .d { font: 400 20px Mono; color: #9aa0ad; margin-bottom: 40px; white-space: nowrap; }
+#cfR { right: 120px; top: 250px; text-align: right; }
+#cfR .n { font: 700 104px/1 Mono; margin-top: 12px; white-space: nowrap; }
+#cfR .n i { font-style: normal; color: #5f6675; font-weight: 400; }
+#ribbon { left: 120px; width: 1680px; top: 704px; height: 50px; overflow: hidden; }
+#ribbon .tk { position: absolute; top: 0; width: 82px; text-align: center; font: 500 30px Mono; color: #59606e; }
+#ribbon .tk.done { color: #a5abb8; }
+#ribbon .tk.cur { color: #fff; }
+#rmark { left: 959px; top: 758px; width: 2px; height: 10px; background: #fff; }
+#pbar { left: 160px; top: 786px; width: 1600px; height: 30px; }
+#pbar .seg { position: absolute; top: 0; height: 28px; border: 1px solid #2b303b; box-sizing: border-box; overflow: hidden; }
+#pbar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #e9e6dc; }
+#pbar .fill.c { background: #5d626d; }
+#pbar .tick { position: absolute; top: 0; width: 2px; height: 28px; background: #05060a; }
+#pbar .pl { position: absolute; top: 42px; font: 400 23px Mono; color: #8b92a3; white-space: nowrap; }
+#pbar .ps { position: absolute; top: 72px; font: 400 15px Mono; color: #5a6170; white-space: nowrap; }
+/* brute / compare */
+#bf { left: 0; right: 0; top: 118px; text-align: center; }
+#bf .n { font: 700 118px/1.15 Mono; letter-spacing: -1px; }
+#bf .k { font: 400 18px Mono; color: var(--dim2); margin-top: 4px; }
+#bf .chips { margin-top: 24px; font: 400 19px Mono; color: var(--dim2); white-space: pre; }
+#bf .chips b { font-weight: 400; }
+#bf .ratio { margin-top: 10px; font: 500 30px Mono; color: var(--yel); }
+/* ida */
+#idL { left: 64px; top: 118px; }
+#idL .f { font: 500 60px Mono; margin: 10px 0 16px; letter-spacing: 3px; }
+#idL .r { font: 400 19px Mono, KR5; color: #9aa0ad; line-height: 29px; white-space: nowrap; }
+#idL .ln { font: 500 25px Mono; white-space: pre; margin-top: 8px; }
+#idL .pr { font: 500 25px Mono; white-space: pre; margin-top: 6px; }
+#idR { right: 64px; top: 118px; text-align: right; }
+#idR .big { font: 700 84px/1 Mono; margin: 10px 0 6px; }
+#idR .mid { font: 500 50px/1 Mono; margin: 10px 0 12px; }
+#idR .rows { font: 400 18px/26px Mono; color: #9aa0ad; white-space: pre; }
+#idR .rows .off { color: #3c414c; }
+#idR .red { font: 500 40px/1 Mono; color: var(--red); margin-top: 10px; }
+#goalLbls .gl { position: absolute; font: 500 19px Mono; color: var(--yel); white-space: nowrap; transform: translate(14px, -50%); text-shadow: 0 0 8px #000, 0 0 4px #000; }
+#bndLbl { font: 400 18px Mono; color: #b9c6dc; white-space: nowrap; transform: translate(-50%, -150%); text-shadow: 0 0 6px #000; }
+/* mech */
+#mh { left: 0; right: 0; top: 66px; text-align: center; white-space: nowrap; }
+#mh .t { display: inline-block; }
+#mh .k { font: 52px KR8; }
+#mh .m { font: 500 40px Mono; color: #9aa0ad; margin-left: 18px; }
+#mcap { left: 180px; top: 846px; }
+#msim { right: 180px; top: 846px; }
+#mframe { left: 160px; top: 150px; width: 1600px; height: 740px; border: 1px solid #1d212a; box-sizing: border-box; }
+#call { left: 0; top: 0; width: 1920px; height: 1080px; }
+.co { position: absolute; font: 500 21px Mono; color: #cfd6e2; white-space: nowrap; }
+.co small { display: block; font: 400 16px Mono, KR5; color: #8b92a3; margin-top: 3px; }
+/* end */
+#info { left: 1060px; top: 0; height: 1080px; width: 860px; display: flex; flex-direction: column; justify-content: center; }
+#info .ln { opacity: 0; }
+#gh { white-space: nowrap; font: 400 27px Mono; color: #9aa3b4; display: flex; align-items: center; gap: 14px; }
+#gh svg { width: 32px; height: 32px; fill: #9aa3b4; }
+#bar { height: 3px; width: 0; background: #e8c35a; margin: 30px 0; }
+#names { font: 44px KR6; color: #eceef2; letter-spacing: .5px; }
+#names b { font-family: KR6; font-weight: normal; color: #e8c35a; margin-right: 12px; }
+#names .sp { display: inline-block; width: 40px; }
+#etitle { font: 62px KR8; color: #fff; margin-top: 14px; letter-spacing: -.5px; }
+</style></head>
+<body>
+<div id="vig"></div>
+<div id="glow"></div>
+
+<div class="L" id="ttl">
+  <h1 id="ttlH"></h1>
+  <div class="s1">1반 6팀 · 1103 김재혁 · 1105 나준우 · 컴퓨터과학2 피지컬컴퓨팅</div>
+  <div class="s2" id="ttlSeed"></div>
+</div>
+
+<div class="L" id="cfL">
+  <div class="lbl">phase</div><div class="v" id="cfPh"></div><div class="d" id="cfPd"></div>
+  <div class="lbl">move</div><div class="v" id="cfMv"></div>
+</div>
+<div class="L" id="cfR"><div class="lbl">moves</div><div class="n" id="cfN"></div></div>
+<div class="L" id="ribbon"></div>
+<div class="L" id="rmark"></div>
+<div class="L" id="pbar"></div>
+
+<div class="L" id="bf">
+  <div class="lbl" id="bfL">brute force · cross · depth ≤ 7</div>
+  <div class="n" id="bfN"></div>
+  <div class="k" id="bfK">move sequences · no same face twice · opposite faces one order</div>
+  <div class="chips" id="bfC"></div>
+  <div class="ratio" id="bfR"></div>
+</div>
+
+<div class="L" id="idL">
+  <div class="lbl">ida* · cross</div>
+  <div class="f">f = g + h</div>
+  <div class="r">g = 지금까지 쓴 수<br>h = 남은 수의 하한 (엣지 쌍 거리표)<br>f &gt; bound → 가지 자름</div>
+  <div class="lbl" style="margin-top:34px">last node</div>
+  <div class="ln" id="idLn"></div><div class="pr" id="idPr"></div>
+</div>
+<div class="L" id="idR">
+  <div class="lbl">bound</div><div class="big" id="idB">5</div>
+  <div class="lbl" id="idIt">iteration 1 / 3</div>
+  <div class="lbl" style="margin-top:30px">visited</div><div class="mid" id="idV">0</div>
+  <div class="rows" id="idRows"></div>
+  <div class="lbl" style="margin-top:26px">pruned</div><div class="red" id="idP">0</div>
+</div>
+<div class="L" id="goalLbls"></div>
+<div class="L" id="bndLbl"></div>
+
+<div class="L" id="mframe"></div>
+<div class="L" id="mh"><span class="t" id="mhT"></span></div>
+<svg class="L" id="call"></svg>
+<div class="L lbl" id="mcap"></div>
+<div class="L lbl" id="msim">simulation</div>
+
+<div class="L" id="info">
+  <div class="ln" id="gh"><svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>github.com/26037-arch/physical_computing_project</div>
+  <div id="bar"></div>
+  <div class="ln" id="names"><b>1103</b>김재혁<span class="sp"></span><b>1105</b>나준우</div>
+  <div class="ln" id="etitle">CFOP 큐브 풀이 로봇 만들기</div>
+</div>
+
+<div class="L" id="sec"></div>
+<div class="L" id="subs"></div>
+<div id="fade"></div>
+
+<script src="three.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body></html>
