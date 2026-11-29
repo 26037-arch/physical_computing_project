@@ -3,12 +3,12 @@ import { Composition, Series } from 'remotion';
 import { useFonts } from './components/Fonts.jsx';
 import timeline from './generated/timeline.json';
 import { Cfop } from './scenes/Cfop.jsx';
-import { Clip } from './scenes/Clip.jsx';
 import { Ida } from './scenes/Ida.jsx';
 import { Outro } from './scenes/Outro.jsx';
+import { Solve } from './scenes/Solve.jsx';
 import { Title } from './scenes/Title.jsx';
 
-const COMPONENTS = { title: Title, cfop: Cfop, ida: Ida, cup: Clip, hood: Clip, lifter: Clip, outro: Outro };
+const COMPONENTS = { title: Title, cfop: Cfop, ida: Ida, solve: Solve, outro: Outro };
 
 const withFonts = (C) => (props) => {
   useFonts();

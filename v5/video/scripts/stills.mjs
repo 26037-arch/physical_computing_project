@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderStill, selectComposition } from '@remotion/renderer';
-import { cfopSchedule, treeSegments } from '../src/lib/plan.js';
+import { cfopSchedule, solveSegments, treeSegments } from '../src/lib/plan.js';
 import { BROWSER, CHROMIUM, ROOT, logCollector, makeBundle, readTimeline } from './common.mjs';
 
 const tl = readTimeline();
@@ -18,9 +18,6 @@ const PICKS = [
   ['ida', 'brute', L('ida', 1).from - 12],
   ['ida', 'shrink-mid', L('ida', 2).from + 30],
   ['ida', 'compare', end('ida') - 6],
-  ['cup', 'main', Math.round(by.cup.durationInFrames * 0.5)],
-  ['hood', 'main', Math.round(by.hood.durationInFrames * 0.6)],
-  ['lifter', 'main', 34],
   ['outro', 'main', end('outro') - 10],
 ];
 
@@ -47,6 +44,10 @@ const PICKS = [
     if (tag) PICKS.push(['cfop', tag, Math.round(p.from + Math.min(p.len, 14) * 0.5)]);
   }
   // 트랜지션 중간: cfop → ida 경계(cfop 끝 3프레임 전, ida 3프레임째), ida 안 04 → 그래프 디졸브 가운데
+  // 실제 풀이 장면 4구간 (① 시작, ② 타임랩스, ③ 뒤집기 2장, ④ SOLVED!)
+  const sg = solveSegments(by.solve);
+  const segAt = (r, f = 0.5) => Math.round(r[0] + (r[1] - r[0]) * f);
+  PICKS.push(['solve', '1-start', segAt(sg.start, 0.6)], ['solve', '2-timelapse', segAt(sg.tlA, 0.5)], ['solve', '3-flip-lift', segAt(sg.flip, 0.33)], ['solve', '3-flip-fall', segAt(sg.flip, 0.52)], ['solve', '4-solved', segAt(sg.end, 0.7)]);
   PICKS.push(['cfop', 'trans-out', by.cfop.durationInFrames - 3], ['ida', 'trans-in', 2], ['ida', 'trans-04-graph', L('ida', 1).from - 6]);
   const b0 = L('ida', 1).from;
   const S = treeSegments(L('ida', 2).from - b0);

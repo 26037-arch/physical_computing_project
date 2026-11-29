@@ -26,9 +26,7 @@ export const SCENES = [
   { id: 'title', lines: ['01'] },
   { id: 'cfop', lines: ['02', '03'] },
   { id: 'ida', lines: ['04', '05', '06'] },
-  { id: 'cup', lines: ['07'], clip: 'cup' },
-  { id: 'hood', lines: ['08'], clip: 'hood' },
-  { id: 'lifter', lines: ['09'], clip: 'lifter' },
+  { id: 'solve', lines: ['07', '08', '09'], clip: 'solve' },
   { id: 'outro', lines: ['10'] },
 ];
 

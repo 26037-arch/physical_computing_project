@@ -49,3 +49,16 @@ export function cfopSchedule(durationInFrames, phases) {
   };
   return { solveStart: CFOP_START_HOLD, spf, starts, pauses, at };
 }
+
+// 실제 풀이 장면(07·08·09): ① 시작 → ② 타임랩스 앞 → ③ 뒤집기 실시간/슬로 → ② 타임랩스 뒤 → ④ SOLVED!
+//   ③ 이 08 줄 뒷부분("다른 면은 큐브를 뒤집어 아래로")에 오도록 줄 위치로 나눈다.
+export const SOLVE_XFADE = 6; // 실물 클립 구간 사이 디졸브 프레임
+export function solveSegments(scene) {
+  const [l7, l8, l9] = scene.lines;
+  const S = scene.durationInFrames;
+  const a = l7.from + Math.round(l7.durationInFrames * 0.6);
+  const b = l8.from + Math.round(l8.durationInFrames * 0.42);
+  const c = Math.min(l8.from + l8.durationInFrames + 6, l9.from + 10);
+  const d = l9.from + Math.round(l9.durationInFrames * 0.35);
+  return { start: [0, a], tlA: [a, b], flip: [b, c], tlB: [c, d], end: [d, S] };
+}

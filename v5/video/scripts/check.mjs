@@ -5,9 +5,10 @@ import path from 'node:path';
 import { applyMove } from '../src/lib/cube.js';
 import { ACTUATORS, bruteForceCounts, deriveFacts } from '../src/lib/facts.js';
 import { CONFIG, buildTimeline, parseNarration } from './timing.mjs';
-import { CFOP_PAUSE_END, TREE_BASE, TREE_SEG, cfopSchedule } from '../src/lib/plan.js';
+import { CFOP_PAUSE_END, TREE_BASE, TREE_SEG, cfopSchedule, solveSegments } from '../src/lib/plan.js';
 import { Quaternion } from 'three';
 import { facingScore, phaseViews, quatAt } from '../src/lib/cfopView.js';
+import { LOADED_SOLVED, buildRobotSolve, isSolvedState } from '../src/lib/robotSolve.js';
 import { createRequire } from 'node:module';
 import { CORNER_NAMES, CROSS_EDGE_IDX, EDGE_NAMES, SLOT_NAMES, stageSolved } from '../src/lib/stages.js';
 import { REPO, ROOT } from './common.mjs';
@@ -21,6 +22,7 @@ const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'algo_seed1.json
 const narrationMd = fs.readFileSync(path.join(ROOT, 'narration.md'), 'utf8');
 const lines = Object.fromEntries(parseNarration(narrationMd).map((l) => [l.id, l]));
 const F = deriveFacts(data);
+const RS = buildRobotSolve(data, createRequire(import.meta.url)(path.join(REPO, 'v5', 'sim', 'mechanism.js')).Mechanism);
 
 // 1. 3D 기하가 stickerSteps 의 모든 전이를 재현 (층 회전 애니메이션 방향 검증)
 {
@@ -101,6 +103,23 @@ const F = deriveFacts(data);
   ok(sched.pauses.every((x) => x.len >= 6), '멈춤이 6프레임보다 짧음');
 }
 
+// 2d. 실제 풀이 대체 화면: mechanism.js 동작 목록을 물리 스티커 상태로 따라가 검증
+{
+  ok(isSolvedState(RS.end), '로봇 풀이 끝 상태가 맞춰지지 않음');
+  eq(RS.counts.turns, 53, '로봇 TURN 수');
+  const bad = RS.actions.filter((a) => a.type === 'turn' && a.before[3 * 9 + 4] !== a.move[0]).length;
+  eq(bad, 0, 'TURN 때 아랫면 가운데 칸 ≠ 그 수의 논리 면 (재배향·회전 방향 불일치)');
+  ok(!isSolvedState(RS.start), '시작 상태가 섞여 있지 않음');
+  eq(RS.start.length, LOADED_SOLVED.length, '시작 상태 길이');
+  ok(RS.actions.every((a) => a.ms > 0), '동작 시간 0');
+  const sc = buildTimeline().scenes.find((x) => x.id === 'solve');
+  const sg = solveSegments(sc);
+  const order = ['start', 'tlA', 'flip', 'tlB', 'end'];
+  for (let i = 1; i < order.length; i++) eq(sg[order[i]][0], sg[order[i - 1]][1], `실제 풀이 구간 ${order[i]} 이 앞 구간에 이어짐`);
+  ok(sg.flip[0] >= sc.lines[1].from && sg.flip[0] < sc.lines[1].from + sc.lines[1].durationInFrames, '③ 뒤집기가 08 줄 동안 시작하지 않음');
+  ok(sg.flip[1] - sg.flip[0] >= 60, '③ 뒤집기 자리가 2 s 보다 짧음');
+}
+
 // 3. IDA*
 {
   const ida = data.cross.ida;
@@ -166,10 +185,10 @@ const F = deriveFacts(data);
   has('04', '일곱 수 안', 7, data.cross.ida.solution.length, '무작정 탐색 깊이 = 크로스 길이');
   has('04', '1억 1천만', Math.round(bruteForceCounts(7).total / 1e7), 11, '1억 1천만 ≈ 111,207,591');
   has('06', '오천칠백구십칠', data.cross.ida.nodes, 5797, '크로스 노드');
-  has('07', '스텝모터 하나', ACTUATORS.steppers, 1, '층을 돌리는 스테퍼 수');
-  has('08', '서보 후드', 'MG996R', 'MG996R', '후드 = 서보');
-  has('09', '서보 리프터', 'SG90', 'SG90', '리프터 = 서보');
-  eq(['08', '09'].filter((id) => L(id).includes('서보')).length, ACTUATORS.servos, '대본의 서보 줄 수 = 서보 수');
+  has('08', '스텝모터 하나', ACTUATORS.steppers, 1, '층을 돌리는 스테퍼 수');
+  has('08', '뒤집어 아래로', RS.counts.flips > 0, true, '풀이에 뒤집기가 있음');
+  has('09', '쉰세 수', RS.counts.turns, data.totals.moves, '로봇이 돌리는 수 = TOTAL');
+  has('07', '바로 그 큐브', RS.solution.join(' '), data.totals.solution, '로봇 풀이 = 앞 장면 풀이(시드 1)');
   // 10: "장착 뒤 짧게 두 번" = 장착(LOADED) 상태에서 짧게 = START, 풀린 상태면 섞기 → 다음 짧게 = 풀기
   {
     ok(L('10').includes('장착 뒤 짧게 두 번'), '줄 10 에 "장착 뒤 짧게 두 번" 없음');
