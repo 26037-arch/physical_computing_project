@@ -1334,9 +1334,8 @@ bool Mechanism::flip() {
     sweep(lift, LIFT_DOWN_DEG, liftUpDeg, LIFT_UP_MS);
     delay(FLIP_SETTLE_MS);                                 // 큐브가 자리에 떨어져 튐이 멎을 시간
     sweep(lift, liftUpDeg, LIFT_DOWN_DEG, LIFT_DOWN_MS);   // 리프터가 판 아래로 완전히 내려온 뒤에만 컵을 움직인다
-    hoodNow = hoodDeg[HOOD_OPEN]; hood.write(hoodNow);     // 30° 복귀는 아래 중심 맞춤 동안 끝난다
+    hoodTo(hoodDeg[HOOD_OPEN], HOOD_MS / 2);               // 한 번에 튀지 않고 나눠서 복귀 (리프트 직후 전류 급등 방지)
     cupMove(0, true, playSteps);
-    delay(HOOD_MS / 2 - SETTLE_MS);
   }
   return true;
 }
