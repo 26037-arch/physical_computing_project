@@ -3,13 +3,16 @@
 //   R U R' U2 ...  회전 기호 (U R F D L B, ' = 반시계, 2 = 180°)
 //   x              뒤집기만 (앞면이 아래로)        y  컵째 돌리기만 (오른쪽 면이 앞으로)
 //   h <deg>        후드 각도 직접                  t <deg>  리프터 각도 직접
+//   v <us>         스텝 간격 바꾸기(기본 2000, 클수록 느리고 힘셈)
 //   o              자세 초기화 (흰색 아래·초록 앞으로 다시 놓았을 때)      p  자세 출력
 // 핀: STEP D2 · DIR D7 · EN D6 (A4988 1/4) · 후드 서보 D8 · 리프터 서보 D9 (v5/firmware/main 과 같음)
 #include <Servo.h>
 
 const uint8_t step_pin=2,dir_pin=7,en_pin=6,hood_pin=8,lift_pin=9;
 const int steps_q=200;                   // 90° = 200 스텝 (200×1/4 마이크로스텝 = 800/바퀴)
-const unsigned int step_us=1500;         // 스텝 간격. 탈조하면 키운다
+unsigned int step_us=2000;               // 등속 스텝 간격(µs). 드드득 떨면 키운다: v 3000
+const unsigned int start_us=6000;        // 출발·정지 때 스텝 간격 (가속 램프)
+const int ramp_steps=60;                 // 가속·감속에 쓰는 스텝 수
 const bool cw_level=HIGH;                // DIR HIGH = 위에서 봐서 시계
 const int hood_open=70,hood_hold=140,hood_flip=120;   // 후드: 기준 70 · 위 두 층 누름 140 · 뒤집기 전 120
 const int lift_rest=180,lift_flip=0;     // 리프터: 안정 180 · 뒤집기 0
@@ -36,10 +39,16 @@ void servo_to(Servo* sv,int* cur,int target){
 void cup(int quarters,bool cw){          // 컵 quarters×90°, cw = 위에서 봐서 시계
   if(cw) digitalWrite(dir_pin,cw_level);
   else digitalWrite(dir_pin,!cw_level);
+  digitalWrite(en_pin,LOW);
+  delayMicroseconds(10);
   long n=(long)steps_q*quarters;
   for(long i=0;i<n;i++){
+    long edge=i;
+    if(n-1-i<edge) edge=n-1-i;           // 시작·끝에서 가까운 쪽 거리
+    unsigned int us=step_us;
+    if(edge<ramp_steps) us=start_us-(long)(start_us-step_us)*edge/ramp_steps;   // 천천히 출발 → 등속 → 천천히 정지
     digitalWrite(step_pin,HIGH); delayMicroseconds(4);
-    digitalWrite(step_pin,LOW); delayMicroseconds(step_us);
+    digitalWrite(step_pin,LOW); delayMicroseconds(us);
   }
   delay(150);
 }
@@ -107,6 +116,7 @@ void run_line(String s){
   char c0=tolower(s.charAt(0));
   if(c0=='h'&&s.length()>1&&s.charAt(1)==' '){ servo_to(&hood,&hood_now,s.substring(2).toInt()); print_ori(); return; }
   if(c0=='t'&&s.length()>1&&s.charAt(1)==' '){ servo_to(&lift,&lift_now,s.substring(2).toInt()); print_ori(); return; }
+  if(c0=='v'&&s.length()>1&&s.charAt(1)==' '){ step_us=s.substring(2).toInt(); if(step_us<600) step_us=600; Serial.print(F("step_us=")); Serial.println(step_us); return; }
   if(c0=='o'&&s.length()==1){ ori_reset(); print_ori(); return; }
   if(c0=='p'&&s.length()==1){ print_ori(); return; }
   int i=0,n=s.length();
@@ -135,7 +145,7 @@ void setup(){
   hood.write(hood_now); lift.write(lift_now);   // attach 전에 정해 두면 90° 로 튀지 않는다
   hood.attach(hood_pin); lift.attach(lift_pin);
   ori_reset();
-  Serial.println(F("READY  예: R U R' U2 l  |  x(뒤집기) y(컵 회전) h <deg> t <deg> o p"));
+  Serial.println(F("READY  예: R U R' U2 l  |  x(뒤집기) y(컵 회전) h <deg> t <deg> v <us> o p"));
   print_ori();
 }
 

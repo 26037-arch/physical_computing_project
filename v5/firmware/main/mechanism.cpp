@@ -25,11 +25,11 @@ bool Mechanism::ready() {
 void Mechanism::begin(Motors* m) {
   motors = m;
   resetOri();
+  hoodNow = hoodDeg[HOOD_OPEN];
+  hood.write(hoodNow);                 // attach 전에 각도를 정해 두면 켜는 순간 90° 로 튀지 않는다
+  lift.write(LIFT_DOWN_DEG);
   hood.attach(HOOD_SERVO_PIN);
   lift.attach(LIFT_SERVO_PIN);
-  hoodNow = hoodDeg[HOOD_OPEN];
-  hood.write(hoodNow);
-  lift.write(LIFT_DOWN_DEG);
   hoodPos = HOOD_OPEN;
 }
 
