@@ -1,0 +1,14 @@
+three/
+*/chrome/
+*/preview/
+edit/cfop/
+edit/cup/
+edit/motion/
+edit/sub.raw
+edit/sub9.png
+ending/f[0-9]*.png
+five/f[0-9]*.png
+outro/caption_frames/
+subtitles/.caption_gray.bin
+subtitles/.caption_sample_*.png
+*.mp4

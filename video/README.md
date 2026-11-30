@@ -6,6 +6,11 @@
 - 직전 판: [`final/cube_robot_v5h_final_combined.mp4`](final/cube_robot_v5h_final_combined.mp4) (제목 'V5H' 표기, 작은 구간 표시)
 - 대본(자막 전문·시각·숫자 근거): [`SCRIPT.md`](SCRIPT.md)
 
+## 이전 세션의 편집·렌더링 소스
+
+- [`session_edits/`](session_edits/README.md) — 11월 27일 Codex 세션의 CFOP 자막 수정, 로봇 3D 모션, 엔딩 교체, 영문·숫자 자막 편집 코드.
+- [`remotion/`](remotion/MONDAY.md) — V5 제출 시연 영상의 Remotion 소스. 커밋 `9b53a26`의 풀이 장면과 마무리 카드를 포함하며, `video/remotion/out/`에 렌더링한다.
+
 ## 만든 순서
 
 ```

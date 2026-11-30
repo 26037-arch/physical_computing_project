@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<style>body{margin:0;background:#0a0b10}</style>
+<script src="../../../v5/sim/cube.js"></script>
+<script src="../../../v5/sim/tables.js"></script>
+<script src="../../../v5/sim/solver.js"></script>
+<script src="../../../v5/sim/mechanism.js"></script>
+<script type="module">
+import * as T from '../three/three.module.js';
+try {
+const {Cube, scramble}=window.CubeLib;
+const {Mechanism}=window.CubeMechanism;
+const [cad, pieces, checks]=await Promise.all(['assembly_web','pieces','kinematic_checks'].map(
+  name=>fetch('../../../models/robot_v5h/'+name+'.json').then(response=>response.json())));
+const r=Math.PI/180, v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const X=v(1,0,0), Y=v(0,1,0), Z=v(0,0,1);
+const rotation=(axis,angle)=>new T.Quaternion().setFromAxisAngle(axis,angle);
+const clamp=f=>T.MathUtils.clamp(f,0,1);
+const ease=f=>{const t=clamp(f);return t*t*(3-2*t);};
+const bg='#0a0b10', ink='#ebe9e3', grey='#a2a7b2', yellow='#efd15d', green='#79daa1';
+
+const state=new Cube();
+const scr=scramble(1,20);
+const solve=new window.CubeSolver.Solver().solve(new Cube().apply(scr));
+const mech=new Mechanism(), plan=mech.planSeq([...scr,...solve.moves]);
+let q=rotation(Y,Math.PI), cup=0, hood=cad.motion.hood.open_deg;
+const timeline=[];
+let length=9;
+const hoodAngles=[0,60,120];
+for(let i=0;i<plan.length;i++){
+  const a=plan[i];
+  const angle=a.type==='spin'?(a.k===3?1:-a.k)*Math.PI/2
+    : a.type==='turn'?[Math.PI/2,Math.PI,-Math.PI/2][a.k]:0;
+  if(i>=plan.length-5){
+    const frames=Math.round(Mechanism.durationMs(a)*.03);
+    timeline.push({...a,start:length,frames,q:q.clone(),cup,hood,angle,facelets:state.toFacelets()});
+    length+=frames;
+  }
+  if(a.type==='spin') {q.premultiply(rotation(Z,angle));cup+=angle;}
+  if(a.type==='flip') q.premultiply(rotation(X,-Math.PI/2));
+  if(a.type==='hood') hood=hoodAngles[a.pos];
+  if(a.type==='turn') {cup+=angle;state.move(a.m);}
+}
+if(timeline.map(a=>a.line).join('|')!=='HOOD OPEN|FLIP|FLIP|HOOD CLOSE|TURN D' ||
+  !state.isSolved() || solve.moves.length!==53) throw Error('Unexpected seed-1 final sequence');
+const done={start:length,frames:64,q:q.clone(),cup,hood,angle:0,facelets:state.toFacelets()};
+length+=done.frames;
+
+const scene=new T.Scene(), closeScene=new T.Scene();
+scene.background=new T.Color(bg);
+closeScene.background=new T.Color(bg);
+const local=new T.Group();
+local.rotation.x=cad.tilt_deg*r;
+scene.add(local);
+const invTilt=new T.Matrix4().makeRotationX(-local.rotation.x);
+const groups=Object.fromEntries(['cup','hood','lifter','crank','link','base','fixed','panel'].map(name=>{
+  const g=new T.Group();
+  g.matrixAutoUpdate=false;
+  local.add(g);
+  return [name,g];
+}));
+function geometry(p){
+  const data=p.finished_mesh||p.mesh;
+  if(data){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
+    g.setIndex(data.indices);
+    return g.toNonIndexed();
+  }
+  const shape=new T.Shape(p.outline.map(([x,y])=>new T.Vector2(x,y)));
+  for(const {c,d} of p.holes){
+    const hole=new T.Path();
+    hole.absarc(...c,d/2,0,2*Math.PI,true);
+    shape.holes.push(hole);
+  }
+  for(const c of p.cutouts) shape.holes.push(new T.Path(c.map(([x,y])=>new T.Vector2(x,y))));
+  return new T.ExtrudeGeometry(shape,{depth:cad.thickness,bevelEnabled:false,curveSegments:12});
+}
+const groupsByAction={cup:'turn',hood:'hood',lifter:'flip',crank:'flip',link:'flip',
+  NEMA17:'turn',MG996R:'hood',SG90:'flip'};
+const parts=[...cad.pieces,...cad.parts].filter(p=>p.inst!=='CUBE').map(p=>{
+  const g=geometry(p);
+  g.applyMatrix4(invTilt.clone().multiply(new T.Matrix4().fromArray(p.matrix)));
+  g.computeVertexNormals();
+  const mesh=new T.Mesh(g,new T.MeshLambertMaterial({transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+  groups[p.motion].add(mesh);
+  const laminated=/^(P01|P02|H0[234])/.test(p.inst);
+  let edge;
+  if(!laminated&&!/^F\d/.test(p.inst)){
+    edge=new T.LineSegments(new T.EdgesGeometry(g,36),new T.LineBasicMaterial({transparent:true,depthWrite:false}));
+    groups[p.motion].add(edge);
+  }
+  return {p,mesh,edge,laminated,kind:groupsByAction[p.inst]||groupsByAction[p.motion]};
+});
+const activeShades={hood:'#a5cef0',flip:'#e4bb78',turn:'#589acf'};
+let shown;
+function appearance(type){
+  if(shown===type) return;
+  shown=type;
+  for(const {p,mesh,edge,laminated,kind} of parts){
+    const active=Boolean(type&&type===kind);
+    mesh.material.color.set(active?activeShades[type]:'#8298ae');
+    mesh.material.opacity=active?(laminated?.44:.63):p.motion==='panel'?.14:laminated?.06:.165;
+    mesh.renderOrder=active?4:2;
+    if(edge){
+      edge.material.color.set(active?'#c4dcec':'#8fa9bf');
+      edge.material.opacity=active?.48:.27;
+      edge.renderOrder=active?5:3;
+    }
+  }
+}
+scene.add(new T.HemisphereLight('#dceaff','#8f9bae',1.65));
+const key=new T.DirectionalLight('#fff5e3',2.05);
+key.position.set(-220,285,420);
+scene.add(key);
+const fill=new T.DirectionalLight('#a3caff',.85);
+fill.position.set(200,-240,240);
+scene.add(fill);
+
+const yz=([y,z])=>v(0,y,z);
+const hinge=v(...cad.motion.hood.axis_point_world).applyMatrix4(invTilt);
+const {servo,pin0,D,N,B0}=pieces.lift;
+const servoPoint=yz(servo), pinHome=yz(pin0);
+const homeAngle=Math.atan2(B0[1]-pin0[1],B0[0]-pin0[0]);
+const radius=Math.hypot(servo[0]-pin0[0],servo[1]-pin0[1]);
+const linkLength=Math.hypot(B0[0]-pin0[0],B0[1]-pin0[1]);
+const top=checks.checks.D_flip_topples_forward;
+const trace=[{s:0,theta_deg:0,yf:28.5},...checks.flip_trace,top];
+const translate=(p,sign=1)=>new T.Matrix4().makeTranslation(sign*p.x,sign*p.y,sign*p.z);
+const pivot=(p,theta)=>translate(p).multiply(new T.Matrix4().makeRotationX(theta)).multiply(translate(p,-1));
+function mechanism(cup,hood,stroke,type){
+  appearance(type);
+  groups.cup.matrix.makeRotationZ(cup);
+  groups.hood.matrix.copy(pivot(hinge,(hood-cad.motion.hood.open_deg)*r));
+  let lo=0,hi=Math.PI;
+  for(let i=0;i<20;i++){
+    const mid=(lo+hi)/2, side=radius*Math.sin(mid);
+    const s=linkLength+radius*(1-Math.cos(mid))-Math.sqrt(linkLength**2-side**2);
+    if(s<stroke) lo=mid;
+    else hi=mid;
+  }
+  const angle=stroke?(lo+hi)/2:0;
+  const pin=servo.map((x,i)=>x-radius*Math.cos(angle)*D[i]+radius*Math.sin(angle)*N[i]);
+  const slider=B0.map((x,i)=>x+stroke*D[i]);
+  const delta=Math.atan2(slider[1]-pin[1],slider[0]-pin[0])-homeAngle;
+  groups.lifter.matrix.makeTranslation(0,D[0]*stroke,D[1]*stroke);
+  groups.crank.matrix.copy(pivot(servoPoint,angle));
+  groups.link.matrix.makeTranslation(0,pin[0]-pin0[0],pin[1]-pin0[1]).multiply(pivot(pinHome,delta));
+  for(const group of Object.values(groups)) group.matrixWorldNeedsUpdate=true;
+}
+function tipAt(stroke){
+  let i=1;
+  while(i<trace.length-1&&trace[i].s<stroke) i++;
+  const a=trace[i-1],b=trace[i],p=clamp((stroke-a.s)/(b.s-a.s||1));
+  return [T.MathUtils.lerp(a.theta_deg,b.theta_deg,p),T.MathUtils.lerp(a.yf,b.yf,p)];
+}
+
+const normals=[v(0,0,1),v(-1,0,0),v(0,1,0),v(0,0,-1),v(1,0,0),v(0,-1,0)];
+const right=[v(-1,0),v(0,-1),v(-1,0),v(-1,0),v(0,1),v(1,0)];
+const down=[v(0,1),v(0,0,-1),v(0,0,-1),v(0,-1),v(0,0,-1),v(0,0,-1)];
+const colors=['#ebe9e3','#df3731','#29a55b','#ead34b','#ec912b','#3978d3'].map(color=>new T.Color(color));
+const block=new T.BoxGeometry(18.9,18.9,18.9), tile=new T.PlaneGeometry(16.3,16.3);
+const dark=new T.MeshBasicMaterial({color:'#070708'});
+function cube(parent){
+  const root=new T.Group(), cubies=new Map(), stickers=[];
+  parent.add(root);
+  for(let z=-1;z<=1;z++)for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+    if(!(x||y||z)) continue;
+    const g=new T.Group(),home=v(x,y,z);
+    g.add(new T.Mesh(block,dark));
+    root.add(g);
+    cubies.set(home.toArray().join(),{g,home});
+  }
+  for(let f=0;f<6;f++)for(let i=0;i<9;i++){
+    const n=normals[f],p=n.clone().addScaledVector(right[f],i%3-1).addScaledVector(down[f],Math.floor(i/3)-1);
+    const mesh=new T.Mesh(tile,new T.MeshBasicMaterial());
+    mesh.position.copy(n).multiplyScalar(9.53);
+    mesh.quaternion.setFromUnitVectors(Z,n);
+    cubies.get(p.toArray().join()).g.add(mesh);
+    stickers.push(mesh);
+  }
+  return (at,orientation,facelets,axis,angle)=>{
+    root.position.copy(at);root.quaternion.copy(orientation);
+    stickers.forEach((s,i)=>s.material.color.copy(colors[facelets[i]]));
+    const turn=rotation(axis,angle);
+    for(const {g,home} of cubies.values()){
+      const affected=home.dot(axis)>.5;
+      g.position.copy(home).multiplyScalar(19);
+      if(affected){g.position.applyQuaternion(turn);g.quaternion.copy(turn);}
+      else g.quaternion.identity();
+    }
+  };
+}
+const physical=cube(local), closeup=cube(closeScene);
+const leftCam=new T.PerspectiveCamera(34,920/640,240,1200);
+leftCam.up.copy(Z);
+leftCam.position.set(-488,354,300);
+leftCam.lookAt(0,5,2);
+const rightCam=new T.OrthographicCamera(-51,51,51,-51,100,400);
+rightCam.up.copy(Z);
+rightCam.position.set(-143,192,145);
+rightCam.lookAt(0,0,0);
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(1920,1080,false);
+renderer.setScissorTest(true);
+const canvas=document.createElement('canvas');
+canvas.width=1920;canvas.height=1080;document.body.append(canvas);
+const ctx=canvas.getContext('2d',{alpha:false});
+function view(scene,camera,x,y,w,h){
+  renderer.setViewport(x,1080-y-h,w,h);
+  renderer.setScissor(x,1080-y-h,w,h);
+  renderer.render(scene,camera);
+  ctx.drawImage(renderer.domElement,x,y,w,h,x,y,w,h);
+}
+function text(value,x,y,{color=ink,size=26,weight=400,align='left',mono=false}={}){
+  ctx.fillStyle=color;
+  ctx.font=weight+' '+size+'px '+(mono?'Consolas,monospace':'"Noto Sans KR","Malgun Gothic",sans-serif');
+  ctx.textAlign=align;ctx.textBaseline='alphabetic';ctx.fillText(value,x,y);
+}
+function rect(x,y,w,h,shade){ctx.fillStyle=shade;ctx.fillRect(x,y,w,h);}
+const labels=['후드 열기','첫 번째 뒤집기','두 번째 뒤집기','후드 닫기','컵으로 아래층 회전'];
+const empty=v(), identity=new T.Quaternion();
+function draw(frame){
+  const index=timeline.findLastIndex(a=>a.start<=frame);
+  const solved=frame>=done.start;
+  const a=solved?done:timeline[Math.max(0,index)];
+  const t=clamp((frame-a.start)/(a.frames-1)),e=ease(t);
+  let hood=a.hood,cup=a.cup,stroke=0,tip=0,yf=28.5;
+  const q=a.q.clone();
+  if(a.type==='hood') hood=T.MathUtils.lerp(a.hood,hoodAngles[a.pos],e);
+  if(a.type==='turn') cup+=a.angle*e;
+  if(a.type==='flip'){
+    hood=60+30*(ease(t/.14)-ease((t-.85)/.15));
+    if(t<=.51){
+      stroke=top.s*ease((t-.12)/.39);
+      [tip,yf]=tipAt(stroke);
+    }else{
+      stroke=top.s*(1-ease((t-.67)/.21));
+      tip=T.MathUtils.lerp(top.theta_deg,90,ease((t-.51)/.16));
+      yf=T.MathUtils.lerp(top.yf,-28.5,ease((t-.51)/.16));
+    }
+    q.premultiply(rotation(X,-tip*r));
+  }
+  const th=tip*r,half=28.5;
+  const pos=v(0,yf+half*(-Math.cos(th)+Math.sin(th)),half*(Math.sin(th)+Math.cos(th)));
+  const faceAxis=normals[0],angle=a.type==='turn'?-a.angle*e:0;
+  mechanism(cup,hood,stroke,index<0||solved?'idle':a.type);
+  physical(pos,q,a.facelets,faceAxis,angle);
+  closeup(empty,identity,a.facelets,faceAxis,angle);
+  rect(0,0,1920,1080,bg);
+  view(scene,leftCam,171,200,920,640);
+  view(closeScene,rightCam,1201,161,510,510);
+  text('v5h / 07 demo',64,64,{color:grey,size:23,mono:true});
+  text('시뮬레이션',1758,64,{color:grey,size:22,align:'right'});
+  text('풀이의 마지막 5동작',160,120,{size:44,weight:650});
+  text('큐브 상태',1152,124,{size:30,weight:600});
+  rect(160,149,1598,1,'#2a2e37');
+  rect(1105,150,1,742,'#2a2e37');
+  rect(160,892,1598,1,'#2a2e37');
+  if(solved){
+    text('풀이 완료',182,221,{size:34,weight:700,color:green});
+    text('SOLVED',1456,729,{color:green,size:45,weight:700,align:'center',mono:true});
+    text('53 / 53수',1456,794,{size:31,align:'center'});
+    text('github.com/26037-arch/physical_computing_project',960,949,{color:grey,size:21,align:'center',mono:true});
+  }else{
+    const j=Math.max(0,index);
+    text(labels[j],182,221,{size:33,weight:600,color:j===1||j===2?'#e9c482':ink});
+    text(String(j+1)+' / 5',1064,221,{color:yellow,size:34,weight:700,align:'right',mono:true});
+    text('PLL',1152,726,{color:yellow,size:27,weight:700,mono:true});
+    text('53번째 수 · U',1741,726,{size:26,align:'right'});
+    for(let i=0;i<5;i++){
+      const p=i<j?1:i===j?t:0,x=1152+120*i;
+      rect(x,764,109,6,'#272b35');
+      rect(x,764,p*109,6,yellow);
+    }
+  }
+  text('버튼 두 번이면, 섞기부터 풀이까지 끝.',960,1024,{size:42,weight:500,align:'center'});
+  return canvas.toDataURL('image/png').split(',')[1];
+}
+await document.fonts.ready;
+window.demo={draw,length,sequence:timeline.map(a=>[a.line,a.start,a.frames]),done:done.start};
+} catch(e) {window.renderError=e.stack;}
+</script>

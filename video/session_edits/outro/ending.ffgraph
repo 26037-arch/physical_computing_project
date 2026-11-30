@@ -1,0 +1,6 @@
+[0:v]split=2[moves][solved];
+[moves]trim=end_frame=156,setpts=(PTS-STARTPTS)/1.5,fps=30:round=near[fast];
+[solved]trim=start_frame=156:end_frame=213,setpts=PTS-STARTPTS[hold];
+[fast][hold]concat=n=2:v=1:a=0,fps=30[end];
+[1:v]scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p[caption];
+[end][caption]overlay=x=0:y=972:shortest=1,fade=t=out:s=149:n=11:c=0x0a0b10[out]
