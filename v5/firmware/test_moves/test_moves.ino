@@ -13,7 +13,7 @@ const int steps_q=200;                   // 90° = 200 스텝 (200×1/4 마이�
 unsigned int step_us=2000;               // 등속 스텝 간격(µs). 드드득 떨면 키운다: v 3000
 const unsigned int start_us=6000;        // 출발·정지 때 스텝 간격 (가속 램프)
 const int ramp_steps=60;                 // 가속·감속에 쓰는 스텝 수
-const bool cw_level=HIGH;                // DIR HIGH = 위에서 봐서 시계
+const bool cw_level=LOW;                 // DIR LOW = 위에서 봐서 시계 (실물 확인 2026-12-01)
 const int hood_open=70,hood_hold=140,hood_flip=120;   // 후드: 기준 70 · 위 두 층 누름 140 · 뒤집기 전 120
 const int lift_rest=180,lift_flip=0;     // 리프터: 안정 180 · 뒤집기 0
 

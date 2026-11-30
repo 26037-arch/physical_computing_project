@@ -33,4 +33,4 @@ static const uint16_t MAX_SPS = 500 * MICROSTEP;                  // 최고 속�
 static const uint32_t ACCEL_SPS2 = 5000UL * MICROSTEP;            // 가속도 (스텝/s²) = 157 rad/s² → 큐브+컵 관성 토크 약 0.013 N·m
 static const uint16_t MIN_US = 1000000UL / MAX_SPS;               // 등속 구간 스텝 간격 500 µs
 static const uint16_t START_US = (uint16_t)(676000.0 * sqrt(2.0 / ACCEL_SPS2));   // 첫 스텝 간격 c0 = 6760 µs (delayMicroseconds 한계 16383 안)
-static const bool CW_LEVEL = HIGH;         // DIR 이 이 레벨이면 컵이 위에서 봐서 시계 방향
+static const bool CW_LEVEL = LOW;          // DIR 이 이 레벨이면 컵이 위에서 봐서 시계 방향 (실물 확인 2026-12-01: HIGH 는 반시계였다)
