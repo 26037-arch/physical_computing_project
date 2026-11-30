@@ -1401,7 +1401,7 @@ void Mechanism::printStatus(Print& p) {
 //
 // 동작: [LOAD 길게]  후드를 뒤로 젖힌다(READY TO LOAD) → 큐브를 흰색 아래·초록 앞으로 넣고 다시 길게 누르면 후드가 열린 자세로 돌아오며 장착(LOADED).
 //                    장착된 상태에서 길게 누르면 배출(후드 LOAD 자세, 손으로 꺼냄).
-//       [START 짧게] 모델이 풀린 상태면 섞기, 아니면 풀기 (한 버튼으로 섞기 → 풀기 → 섞기 … 반복).
+//       [START 짧게] 모델이 풀린 상태면 10수 섞고 1.5 s 뒤 곧바로 풀기, 아니면 풀기 (시리얼 S 는 20수 섞기만).
 //       [SCRAMBLE] 로봇이 20수 무작위 섞기를 직접 돌리며 그 수열을 기록한다 → 큐브 상태를 센서 없이 정확히 안다.
 //       [SOLVE]    보드 안에서 CFOP(크로스·F2L IDA*, OLL·PLL 표 조회)로 풀이를 계산하고 모터로 실행한다.
 // 시리얼(115200) 접점 규칙 — 모든 명령은 한 줄, 수열은 "R U R' U2" 표기:
@@ -1422,6 +1422,7 @@ void Mechanism::printStatus(Print& p) {
 static const uint8_t BTN_PIN = A2, BUZZER = A3;      // 버튼 1개 (풀업, GND). 핀이 모자라 짧게/길게로 두 기능
 static const unsigned long LONG_PRESS_MS = 1200;
 static const uint8_t SCRAMBLE_LEN = 20;
+static const uint8_t SHUFFLE_LEN = 10;            // 버튼 짧게: 10수 섞고 바로 풀기
 static const unsigned long DEBOUNCE_MS = 30;
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
@@ -1468,21 +1469,25 @@ void printMechStats() {
 }
 
 // ---- 섞기 ----
-void doScramble(uint32_t seed) {
+bool doScramble(uint32_t seed, uint8_t n = SCRAMBLE_LEN) {
   uint8_t seq[SCRAMBLE_LEN];
+  if (n > SCRAMBLE_LEN) n = SCRAMBLE_LEN;
   lastSeed = seed;
-  scrambleSeq(seed, seq, SCRAMBLE_LEN);
+  scrambleSeq(seed, seq, n);
   Serial.print(F("SCRAMBLE seed=")); Serial.print(seed);
-  Serial.print(F(" (")); Serial.print(SCRAMBLE_LEN); Serial.print(F("): "));
-  printSeq(Serial, seq, SCRAMBLE_LEN); Serial.println();
+  Serial.print(F(" (")); Serial.print(n); Serial.print(F("): "));
+  printSeq(Serial, seq, n); Serial.println();
   mech.resetCounters();
   uint32_t t0 = millis();
-  if (!execute(seq, SCRAMBLE_LEN, F("SCRAMBLING"))) return;
+  if (!execute(seq, n, F("SCRAMBLING"))) return false;
+  char row0[17];
+  snprintf(row0, sizeof(row0), "SCRAMBLED %umv", n);
   snprintf(row1, sizeof(row1), "seed %lu", (unsigned long)seed);
-  lcdShow(F("SCRAMBLED 20mv"), row1);
+  lcdShow(row0, row1);
   Serial.print(F("SCRAMBLED exec=")); Serial.print(millis() - t0); Serial.print(F("ms"));
   printMechStats(); Serial.println();
   beep(880, 80);
+  return true;
 }
 
 // ---- 시연 ----
@@ -1672,7 +1677,10 @@ void loop() {
   pollSerial();
   switch (buttonEvent()) {
     case BTN_LOAD: doLoad(); break;
-    case BTN_START: if (cube.isSolved()) doScramble(micros() ^ millis()); else doSolve(); break;
+    case BTN_START:                                            // 짧게: 풀린 상태면 10수 섞고 곧바로 풀기, 아니면 풀기
+      if (cube.isSolved()) { if (doScramble(micros() ^ millis(), SHUFFLE_LEN)) { delay(1500); doSolve(); } }
+      else doSolve();
+      break;
     default: break;
   }
 }
