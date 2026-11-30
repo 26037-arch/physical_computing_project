@@ -21,6 +21,8 @@
 //   L / E      장착 한 단계(LOAD 버튼과 같음) / 배출
 //   F / Y <k>  시연용 뒤집기 / 스핀 y^k (k 1..3)
 //   P          현재 상태 54 스티커 출력 (STATE URRF...) + MECH 상태      R  모델을 풀린 상태로 리셋
+//   C <54자>   큐브 상태 입력 (P 의 STATE 와 같은 형식: 면 U R F D L B 순, 면마다 왼위→오른아래, 글자 URFDLB).
+//              성공: STATE OK (+ 풀린 상태면 ALREADY SOLVED) → 그다음 V 로 풀기. 실패: ERR state <이유>, 모델 그대로
 //   Q 0|1      가상 모드(1=모터·서보 생략, 절차는 출력)
 //   H c o l    후드 서보 각 CLOSE/OPEN/LOAD 조정 (기본 15 75 135, 지금 자세에 바로 적용)   K <각> 리프터 최상 각 (기본 180)
 //   O <o> [p]  층 회전 오버슈트 o 스텝 (기본 12 = 5.4°) / 컵 한쪽 여유 p 스텝 (기본 5 = 2.25°, 0 = 중심 맞춤 끔). 1 스텝 = 0.45°
@@ -149,6 +151,25 @@ void doSolve() {
   beep(1047, 100); beep(1319, 100); beep(1568, 160);
 }
 
+// ---- 상태 입력 (웹에서 칠한 배치) ---- 이유 문자열은 Cube::setFacelets 의 FACELET_ERR_* 번호 순서
+static const char STATE_ERR[][11] PROGMEM = {"ok", "length", "char", "center", "count", "corner",
+                                             "edge", "dup corner", "dup edge", "twist", "flip", "parity"};
+void doSetState(char* arg) {
+  uint8_t n = strlen(arg);
+  while (n && arg[n - 1] == ' ') arg[--n] = 0;       // 끝 공백 무시
+  uint8_t err;
+  if (!cube.setFacelets(arg, &err)) {
+    strcpy_P(row1, STATE_ERR[err]);
+    Serial.print(F("ERR state ")); Serial.println(row1);
+    fail(F("BAD STATE"), row1);
+    return;
+  }
+  Serial.println(F("STATE OK"));
+  if (cube.isSolved()) Serial.println(F("ALREADY SOLVED"));
+  lcdShow(F("STATE SET"), "tap or V=solve");
+  beep(880, 80);
+}
+
 void printState() {
   char fc[55];
   cube.facelets(fc);
@@ -218,10 +239,11 @@ void handleLine(char* s) {
       break;
     }
     case 'P': printState(); break;
+    case 'C': doSetState(arg); break;
     case 'R': cube.reset(); Serial.println(F("RESET")); lcdShow(F("CUBE ROBOT"), "reset"); break;
     case 'Q': motors.setEnabled(*arg != '1'); Serial.print(F("MOTORS ")); Serial.println(motors.isEnabled() ? F("ON") : F("OFF")); break;
     case 0: break;
-    default: Serial.println(F("ERR unknown command (S V M L E F Y P R Q H K O J)"));
+    default: Serial.println(F("ERR unknown command (S V M C L E F Y P R Q H K O J)"));
   }
 }
 
@@ -258,7 +280,7 @@ void setup() {
   lcd.init();
   lcd.backlight();
   lcdShow(F("CUBE ROBOT V5"), "hold=LOAD tap=GO");
-  Serial.println(F("READY cube-robot v5 (S [seed] | V | D | M <moves> | L | E | F | Y k | P | R | Q 0|1 | H | K | O | J)"));
+  Serial.println(F("READY cube-robot v5 (S [seed] | V | D | M <moves> | C <54> | L | E | F | Y k | P | R | Q 0|1 | H | K | O | J)"));
 }
 
 void loop() {

@@ -28,6 +28,8 @@
 //   L / E      장착 한 단계(LOAD 버튼과 같음) / 배출
 //   F / Y <k>  시연용 뒤집기 / 스핀 y^k (k 1..3)
 //   P          현재 상태 54 스티커 출력 (STATE URRF...) + MECH 상태      R  모델을 풀린 상태로 리셋
+//   C <54자>   큐브 상태 입력 (P 의 STATE 와 같은 형식: 면 U R F D L B 순, 면마다 왼위→오른아래, 글자 URFDLB).
+//              성공: STATE OK (+ 풀린 상태면 ALREADY SOLVED) → 그다음 V 로 풀기. 실패: ERR state <이유>, 모델 그대로
 //   Q 0|1      가상 모드(1=모터·서보 생략, 절차는 출력)
 //   H c o l    후드 서보 각 CLOSE/OPEN/LOAD 조정 (기본 15 75 135, 지금 자세에 바로 적용)   K <각> 리프터 최상 각 (기본 180)
 //   O <o> [p]  층 회전 오버슈트 o 스텝 (기본 12 = 5.4°) / 컵 한쪽 여유 p 스텝 (기본 5 = 2.25°, 0 = 중심 맞춤 끔). 1 스텝 = 0.45°
@@ -573,6 +575,14 @@ struct Cube {
   uint8_t edgeState(uint8_t cubie) const;            // 위치*2 + 방향 (0..23)
   uint8_t cornerState(uint8_t cubie) const;          // 위치*3 + 방향 (0..23)
   void facelets(char* out54) const;                  // 54 스티커 문자 'URFDLB' (시뮬레이터 동기화용)
+  bool setFacelets(const char* s54, uint8_t* err = nullptr); // facelets() 의 역함수. 실패하면 상태 그대로, *err = FACELET_ERR_*
+};
+
+// setFacelets 실패 이유 (0 = 성공). 번호는 검사 순서와 같다.
+enum FaceletErr : uint8_t {
+  FACELET_OK = 0, FACELET_ERR_LENGTH, FACELET_ERR_CHAR, FACELET_ERR_CENTER, FACELET_ERR_COUNT,
+  FACELET_ERR_CORNER, FACELET_ERR_EDGE, FACELET_ERR_DUP_CORNER, FACELET_ERR_DUP_EDGE,
+  FACELET_ERR_TWIST, FACELET_ERR_FLIP, FACELET_ERR_PARITY
 };
 
 // ---- 표기 ----
@@ -797,6 +807,65 @@ void Cube::facelets(char* out) const {
     for (uint8_t n = 0; n < 2; n++)
       out[pgm_read_byte(&EDGE_FACELET[i][(n + eo[i]) % 2])] = FACE_CHARS[pgm_read_byte(&EDGE_COLOR[ep[i]][n])];
   out[54] = 0;
+}
+
+// facelets() 의 역: 코너 위치 i 의 세 스티커 중 U/D 색이 놓인 칸 번호가 co, 그 칸부터 시계 방향으로 읽은
+// 세 색이 CORNER_COLOR[cp] 와 같아야 한다 (거울상 배치는 없는 조각). 엣지는 EDGE_COLOR[ep][0] 이 놓인 칸이 eo.
+// 조각이 모두 한 번씩 있고 Σco ≡ 0 (mod 3), Σeo ≡ 0 (mod 2), sgn σc = sgn σe 일 때만 받아들인다.
+static uint8_t permParity(const uint8_t* p, uint8_t n) {
+  uint8_t inv = 0;
+  for (uint8_t i = 0; i < n; i++)
+    for (uint8_t j = i + 1; j < n; j++) if (p[i] > p[j]) inv++;
+  return inv & 1;
+}
+
+bool Cube::setFacelets(const char* s, uint8_t* err) {
+  uint8_t e = FACELET_OK, f[54], ncp[8], nco[8], nep[12], neo[12], cnt[6] = {0, 0, 0, 0, 0, 0};
+  bool seenC[8] = {false}, seenE[12] = {false};
+  uint8_t len = 0;
+  while (len < 55 && s[len]) len++;
+  if (len != 54) e = FACELET_ERR_LENGTH;
+  for (uint8_t i = 0; !e && i < 54; i++) {
+    const char* c = strchr(FACE_CHARS, s[i]);
+    if (!c) e = FACELET_ERR_CHAR;
+    else { f[i] = c - FACE_CHARS; cnt[f[i]]++; }
+  }
+  for (uint8_t i = 0; !e && i < 6; i++) if (f[i * 9 + 4] != i) e = FACELET_ERR_CENTER;
+  for (uint8_t i = 0; !e && i < 6; i++) if (cnt[i] != 9) e = FACELET_ERR_COUNT;
+  uint16_t twist = 0, flip = 0;
+  for (uint8_t i = 0; !e && i < 8; i++) {
+    uint8_t o = 0;
+    while (o < 3 && f[pgm_read_byte(&CORNER_FACELET[i][o])] != 0 && f[pgm_read_byte(&CORNER_FACELET[i][o])] != 3) o++;
+    if (o == 3) { e = FACELET_ERR_CORNER; break; }
+    uint8_t j = 0;
+    for (; j < 8; j++) {
+      uint8_t n = 0;
+      while (n < 3 && f[pgm_read_byte(&CORNER_FACELET[i][(n + o) % 3])] == pgm_read_byte(&CORNER_COLOR[j][n])) n++;
+      if (n == 3) break;
+    }
+    if (j == 8) e = FACELET_ERR_CORNER;
+    else if (seenC[j]) e = FACELET_ERR_DUP_CORNER;
+    else { seenC[j] = true; ncp[i] = j; nco[i] = o; twist += o; }
+  }
+  for (uint8_t i = 0; !e && i < 12; i++) {
+    uint8_t a = f[pgm_read_byte(&EDGE_FACELET[i][0])], b = f[pgm_read_byte(&EDGE_FACELET[i][1])];
+    uint8_t j = 0, o = 0;
+    for (; j < 12; j++) {
+      uint8_t c0 = pgm_read_byte(&EDGE_COLOR[j][0]), c1 = pgm_read_byte(&EDGE_COLOR[j][1]);
+      if (a == c0 && b == c1) { o = 0; break; }
+      if (a == c1 && b == c0) { o = 1; break; }
+    }
+    if (j == 12) e = FACELET_ERR_EDGE;
+    else if (seenE[j]) e = FACELET_ERR_DUP_EDGE;
+    else { seenE[j] = true; nep[i] = j; neo[i] = o; flip += o; }
+  }
+  if (!e && twist % 3) e = FACELET_ERR_TWIST;
+  if (!e && flip % 2) e = FACELET_ERR_FLIP;
+  if (!e && permParity(ncp, 8) != permParity(nep, 12)) e = FACELET_ERR_PARITY;
+  if (err) *err = e;
+  if (e) return false;
+  memcpy(cp, ncp, 8); memcpy(co, nco, 8); memcpy(ep, nep, 12); memcpy(eo, neo, 12);
+  return true;
 }
 
 // ---- 표기 ----
@@ -1344,6 +1413,8 @@ void Mechanism::printStatus(Print& p) {
 //   L / E      장착 한 단계(LOAD 버튼과 같음) / 배출
 //   F / Y <k>  시연용 뒤집기 / 스핀 y^k (k 1..3)
 //   P          현재 상태 54 스티커 출력 (STATE URRF...) + MECH 상태      R  모델을 풀린 상태로 리셋
+//   C <54자>   큐브 상태 입력 (P 의 STATE 와 같은 형식: 면 U R F D L B 순, 면마다 왼위→오른아래, 글자 URFDLB).
+//              성공: STATE OK (+ 풀린 상태면 ALREADY SOLVED) → 그다음 V 로 풀기. 실패: ERR state <이유>, 모델 그대로
 //   Q 0|1      가상 모드(1=모터·서보 생략, 절차는 출력)
 //   H c o l    후드 서보 각 CLOSE/OPEN/LOAD 조정 (기본 15 75 135, 지금 자세에 바로 적용)   K <각> 리프터 최상 각 (기본 180)
 //   O <o> [p]  층 회전 오버슈트 o 스텝 (기본 12 = 5.4°) / 컵 한쪽 여유 p 스텝 (기본 5 = 2.25°, 0 = 중심 맞춤 끔). 1 스텝 = 0.45°
@@ -1466,6 +1537,25 @@ void doSolve() {
   beep(1047, 100); beep(1319, 100); beep(1568, 160);
 }
 
+// ---- 상태 입력 (웹에서 칠한 배치) ---- 이유 문자열은 Cube::setFacelets 의 FACELET_ERR_* 번호 순서
+static const char STATE_ERR[][11] PROGMEM = {"ok", "length", "char", "center", "count", "corner",
+                                             "edge", "dup corner", "dup edge", "twist", "flip", "parity"};
+void doSetState(char* arg) {
+  uint8_t n = strlen(arg);
+  while (n && arg[n - 1] == ' ') arg[--n] = 0;       // 끝 공백 무시
+  uint8_t err;
+  if (!cube.setFacelets(arg, &err)) {
+    strcpy_P(row1, STATE_ERR[err]);
+    Serial.print(F("ERR state ")); Serial.println(row1);
+    fail(F("BAD STATE"), row1);
+    return;
+  }
+  Serial.println(F("STATE OK"));
+  if (cube.isSolved()) Serial.println(F("ALREADY SOLVED"));
+  lcdShow(F("STATE SET"), "tap or V=solve");
+  beep(880, 80);
+}
+
 void printState() {
   char fc[55];
   cube.facelets(fc);
@@ -1535,10 +1625,11 @@ void handleLine(char* s) {
       break;
     }
     case 'P': printState(); break;
+    case 'C': doSetState(arg); break;
     case 'R': cube.reset(); Serial.println(F("RESET")); lcdShow(F("CUBE ROBOT"), "reset"); break;
     case 'Q': motors.setEnabled(*arg != '1'); Serial.print(F("MOTORS ")); Serial.println(motors.isEnabled() ? F("ON") : F("OFF")); break;
     case 0: break;
-    default: Serial.println(F("ERR unknown command (S V M L E F Y P R Q H K O J)"));
+    default: Serial.println(F("ERR unknown command (S V M C L E F Y P R Q H K O J)"));
   }
 }
 
@@ -1575,7 +1666,7 @@ void setup() {
   lcd.init();
   lcd.backlight();
   lcdShow(F("CUBE ROBOT V5"), "hold=LOAD tap=GO");
-  Serial.println(F("READY cube-robot v5 (S [seed] | V | D | M <moves> | L | E | F | Y k | P | R | Q 0|1 | H | K | O | J)"));
+  Serial.println(F("READY cube-robot v5 (S [seed] | V | D | M <moves> | C <54> | L | E | F | Y k | P | R | Q 0|1 | H | K | O | J)"));
 }
 
 void loop() {

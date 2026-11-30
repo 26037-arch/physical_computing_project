@@ -58,6 +58,65 @@ void Cube::facelets(char* out) const {
   out[54] = 0;
 }
 
+// facelets() 의 역: 코너 위치 i 의 세 스티커 중 U/D 색이 놓인 칸 번호가 co, 그 칸부터 시계 방향으로 읽은
+// 세 색이 CORNER_COLOR[cp] 와 같아야 한다 (거울상 배치는 없는 조각). 엣지는 EDGE_COLOR[ep][0] 이 놓인 칸이 eo.
+// 조각이 모두 한 번씩 있고 Σco ≡ 0 (mod 3), Σeo ≡ 0 (mod 2), sgn σc = sgn σe 일 때만 받아들인다.
+static uint8_t permParity(const uint8_t* p, uint8_t n) {
+  uint8_t inv = 0;
+  for (uint8_t i = 0; i < n; i++)
+    for (uint8_t j = i + 1; j < n; j++) if (p[i] > p[j]) inv++;
+  return inv & 1;
+}
+
+bool Cube::setFacelets(const char* s, uint8_t* err) {
+  uint8_t e = FACELET_OK, f[54], ncp[8], nco[8], nep[12], neo[12], cnt[6] = {0, 0, 0, 0, 0, 0};
+  bool seenC[8] = {false}, seenE[12] = {false};
+  uint8_t len = 0;
+  while (len < 55 && s[len]) len++;
+  if (len != 54) e = FACELET_ERR_LENGTH;
+  for (uint8_t i = 0; !e && i < 54; i++) {
+    const char* c = strchr(FACE_CHARS, s[i]);
+    if (!c) e = FACELET_ERR_CHAR;
+    else { f[i] = c - FACE_CHARS; cnt[f[i]]++; }
+  }
+  for (uint8_t i = 0; !e && i < 6; i++) if (f[i * 9 + 4] != i) e = FACELET_ERR_CENTER;
+  for (uint8_t i = 0; !e && i < 6; i++) if (cnt[i] != 9) e = FACELET_ERR_COUNT;
+  uint16_t twist = 0, flip = 0;
+  for (uint8_t i = 0; !e && i < 8; i++) {
+    uint8_t o = 0;
+    while (o < 3 && f[pgm_read_byte(&CORNER_FACELET[i][o])] != 0 && f[pgm_read_byte(&CORNER_FACELET[i][o])] != 3) o++;
+    if (o == 3) { e = FACELET_ERR_CORNER; break; }
+    uint8_t j = 0;
+    for (; j < 8; j++) {
+      uint8_t n = 0;
+      while (n < 3 && f[pgm_read_byte(&CORNER_FACELET[i][(n + o) % 3])] == pgm_read_byte(&CORNER_COLOR[j][n])) n++;
+      if (n == 3) break;
+    }
+    if (j == 8) e = FACELET_ERR_CORNER;
+    else if (seenC[j]) e = FACELET_ERR_DUP_CORNER;
+    else { seenC[j] = true; ncp[i] = j; nco[i] = o; twist += o; }
+  }
+  for (uint8_t i = 0; !e && i < 12; i++) {
+    uint8_t a = f[pgm_read_byte(&EDGE_FACELET[i][0])], b = f[pgm_read_byte(&EDGE_FACELET[i][1])];
+    uint8_t j = 0, o = 0;
+    for (; j < 12; j++) {
+      uint8_t c0 = pgm_read_byte(&EDGE_COLOR[j][0]), c1 = pgm_read_byte(&EDGE_COLOR[j][1]);
+      if (a == c0 && b == c1) { o = 0; break; }
+      if (a == c1 && b == c0) { o = 1; break; }
+    }
+    if (j == 12) e = FACELET_ERR_EDGE;
+    else if (seenE[j]) e = FACELET_ERR_DUP_EDGE;
+    else { seenE[j] = true; nep[i] = j; neo[i] = o; flip += o; }
+  }
+  if (!e && twist % 3) e = FACELET_ERR_TWIST;
+  if (!e && flip % 2) e = FACELET_ERR_FLIP;
+  if (!e && permParity(ncp, 8) != permParity(nep, 12)) e = FACELET_ERR_PARITY;
+  if (err) *err = e;
+  if (e) return false;
+  memcpy(cp, ncp, 8); memcpy(co, nco, 8); memcpy(ep, nep, 12); memcpy(eo, neo, 12);
+  return true;
+}
+
 // ---- 표기 ----
 void moveName(uint8_t m, char* out) {
   out[0] = FACE_CHARS[m / 3];

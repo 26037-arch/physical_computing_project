@@ -29,6 +29,14 @@ struct Cube {
   uint8_t edgeState(uint8_t cubie) const;            // 위치*2 + 방향 (0..23)
   uint8_t cornerState(uint8_t cubie) const;          // 위치*3 + 방향 (0..23)
   void facelets(char* out54) const;                  // 54 스티커 문자 'URFDLB' (시뮬레이터 동기화용)
+  bool setFacelets(const char* s54, uint8_t* err = nullptr); // facelets() 의 역함수. 실패하면 상태 그대로, *err = FACELET_ERR_*
+};
+
+// setFacelets 실패 이유 (0 = 성공). 번호는 검사 순서와 같다.
+enum FaceletErr : uint8_t {
+  FACELET_OK = 0, FACELET_ERR_LENGTH, FACELET_ERR_CHAR, FACELET_ERR_CENTER, FACELET_ERR_COUNT,
+  FACELET_ERR_CORNER, FACELET_ERR_EDGE, FACELET_ERR_DUP_CORNER, FACELET_ERR_DUP_EDGE,
+  FACELET_ERR_TWIST, FACELET_ERR_FLIP, FACELET_ERR_PARITY
 };
 
 // ---- 표기 ----

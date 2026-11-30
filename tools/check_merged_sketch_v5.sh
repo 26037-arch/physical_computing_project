@@ -3,6 +3,9 @@
 #  b. Q 1 / S 1 / V 입력 → v5/tests/solve_seed1.test.yaml 의 wait-serial 이 같은 순서로 모두 출력되는지
 #  c. 원본 10개 파일(합치기 전)을 같은 스텁으로 빌드한 출력과 글자 단위로 같은지
 #  e. 장착 → 섞기 → 꺼내기 → 다시 장착 뒤 큐브 모델이 풀린 상태인지 (STATE 가 풀린 배열)
+#  f. Cube::setFacelets 왕복(401 상태)·실패 이유 (tools/host_sketch_v5/state_test.cpp)
+#  g. 상태 입력 명령: Q 1 / L / L / C <시드1 섞은 54자> / V 의 풀이 줄(SOLVING~CALC)이 S 1 / V 와 같고 SOLVED ok=1,
+#     잘못된 C 는 ERR state <이유> 를 내고 모델을 바꾸지 않는지
 #  d. -Wall 경고 수
 set -u
 cd "$(dirname "$0")/.."
@@ -54,6 +57,33 @@ for BIN in merged orig; do
   fi
 done
 echo "PASS e: 재장착 후 모델 리셋 (섞인 상태 -> 재장착 -> 풀린 상태, merged/orig 모두)"
+
+# f. setFacelets 단위 검사
+g++ -std=c++17 -O2 -Wall -isystem $STUB/stubs -I $SRC $STUB/state_test.cpp $SRC/cube.cpp -o "$TMP/state_test" || { echo "FAIL f: build"; exit 1; }
+"$TMP/state_test" > "$TMP/state_test.out" || { cat "$TMP/state_test.out"; echo "FAIL f"; exit 1; }
+tail -n 1 "$TMP/state_test.out"
+
+# g. C 명령 시리얼 시나리오
+for BIN in merged orig; do
+  ST=$(printf 'Q 1\nS 1\nP\n' | "$TMP/$BIN" | sed -n 's/^STATE //p')
+  printf 'Q 1\nS 1\nV\n' | "$TMP/$BIN" | sed -n '/^SOLVING$/,/^CALC /p' > "$TMP/g.ref"
+  printf 'Q 1\nL\nL\nC %s\nV\n' "$ST" | "$TMP/$BIN" > "$TMP/g.out"
+  sed -n '/^SOLVING$/,/^CALC /p' "$TMP/g.out" > "$TMP/g.got"
+  if ! grep -qx 'STATE OK' "$TMP/g.out" || ! grep -q '^TOTAL 53: ' "$TMP/g.ref" || ! cmp -s "$TMP/g.ref" "$TMP/g.got" \
+     || ! grep -q '^SOLVED ok=1 moves=53 ' "$TMP/g.out"; then
+    echo "FAIL g ($BIN): C 로 넣은 상태의 풀이가 S 1 풀이와 다르다"; diff "$TMP/g.ref" "$TMP/g.got" | head; exit 1
+  fi
+  # 잘못된 입력: 이유 출력, 모델은 직전(시드1) 상태 그대로
+  BADC=$(printf '%s' "$ST" | sed 's/^./X/')
+  printf 'Q 1\nS 1\nC %s\nC UUU\nC\nP\n' "$BADC" | "$TMP/$BIN" > "$TMP/g.bad"
+  if [ "$(grep '^ERR state ' "$TMP/g.bad" | tr '\n' '|')" != "ERR state char|ERR state length|ERR state length|" ] \
+     || [ "$(sed -n 's/^STATE //p' "$TMP/g.bad")" != "$ST" ]; then
+    echo "FAIL g ($BIN): 잘못된 C 처리"; cat "$TMP/g.bad" | grep -v '^ ' | head; exit 1
+  fi
+  # 풀린 상태 입력은 ALREADY SOLVED 안내
+  printf 'C %s\n' "$SOLVED_FC" | "$TMP/$BIN" | grep -qx 'ALREADY SOLVED' || { echo "FAIL g ($BIN): solved 안내 없음"; exit 1; }
+done
+echo "PASS g: C <54> 로 넣은 시드1 상태 풀이 == S 1 풀이 (TOTAL 53, SOLVED ok=1), 잘못된 입력 거부 (merged/orig 모두)"
 
 # d. 경고 수
 echo "-Wall warnings: merged=$(grep -c 'warning:' "$TMP/merged.warn") original=$(grep -c 'warning:' "$TMP/orig.warn")"
