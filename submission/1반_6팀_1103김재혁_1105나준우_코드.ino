@@ -22,6 +22,7 @@
 //
 // 시리얼(115200) 접점 규칙 — 모든 명령은 한 줄, 수열은 "R U R' U2" 표기:
 //   S [seed]   섞기 (seed 생략 시 micros 기반). 출력: SCRAMBLE seed=<n> (20): <수열>
+//   D          시연(1분 영상용): 고정 4수 섞기 U' F R U → 1.5 s 쉬고 → 풀기. CFOP 네 단계가 모두 수를 갖고 뒤집기·스핀·후드를 다 쓴다
 //   V          풀기. 단계마다 "<이름> (<수>): <수열> | nodes=.. ms=.." 출력 후 TOTAL, 실행, SOLVED ok=1
 //   M <수열>   임의 수열 실행 (PC 시뮬레이터·스마트큐브 입력용)
 //   L / E      장착 한 단계(LOAD 버튼과 같음) / 배출
@@ -1337,6 +1338,7 @@ void Mechanism::printStatus(Print& p) {
 //       [SOLVE]    보드 안에서 CFOP(크로스·F2L IDA*, OLL·PLL 표 조회)로 풀이를 계산하고 모터로 실행한다.
 // 시리얼(115200) 접점 규칙 — 모든 명령은 한 줄, 수열은 "R U R' U2" 표기:
 //   S [seed]   섞기 (seed 생략 시 micros 기반). 출력: SCRAMBLE seed=<n> (20): <수열>
+//   D          시연(1분 영상용): 고정 4수 섞기 U' F R U → 1.5 s 쉬고 → 풀기. CFOP 네 단계가 모두 수를 갖고 뒤집기·스핀·후드를 다 쓴다
 //   V          풀기. 단계마다 "<이름> (<수>): <수열> | nodes=.. ms=.." 출력 후 TOTAL, 실행, SOLVED ok=1
 //   M <수열>   임의 수열 실행 (PC 시뮬레이터·스마트큐브 입력용)
 //   L / E      장착 한 단계(LOAD 버튼과 같음) / 배출
@@ -1413,6 +1415,23 @@ void doScramble(uint32_t seed) {
   beep(880, 80);
 }
 
+// ---- 시연 ----
+// tools/find_demo_scramble_v5.js 로 고른 섞기: 기구 시간 추정 섞기 10.7 s + 풀기 10.9 s, 풀이 출력 CROSS 2 · F2L 3 · OLL 44 6 · PLL 1 (합쳐서 4수 실행)
+static const uint8_t DEMO_SEQ[] = {2, 6, 3, 0};   // U' F R U  (면 URFDLB × 3 + {0:시계, 1:두 번, 2:반시계})
+void doSolve();
+void doDemo() {
+  const uint8_t n = sizeof(DEMO_SEQ);
+  Serial.print(F("DEMO SCRAMBLE (")); Serial.print(n); Serial.print(F("): "));
+  printSeq(Serial, DEMO_SEQ, n); Serial.println();
+  mech.resetCounters();
+  if (!execute(DEMO_SEQ, n, F("DEMO SCRAMBLE"))) return;
+  lcdShow(F("SCRAMBLED 4mv"), "demo");
+  Serial.print(F("SCRAMBLED")); printMechStats(); Serial.println();
+  beep(880, 80);
+  delay(1500);
+  doSolve();
+}
+
 // ---- 풀기 ----
 void onStage(const char* name, const uint8_t* moves, uint8_t n, uint32_t nodes, uint32_t ms) {
   Serial.print(name); Serial.print(F(" (")); Serial.print(n); Serial.print(F("): "));
@@ -1476,6 +1495,7 @@ void handleLine(char* s) {
   switch (toupper((unsigned char)s[0])) {            // 명령 글자는 대소문자 모두
     case 'S': doScramble(*arg ? strtoul(arg, nullptr, 10) : (micros() ^ millis())); break;
     case 'V': doSolve(); break;
+    case 'D': doDemo(); break;
     case 'M': {
       uint8_t seq[64];
       uint8_t n = parseSeq(arg, seq, sizeof(seq));
@@ -1555,7 +1575,7 @@ void setup() {
   lcd.init();
   lcd.backlight();
   lcdShow(F("CUBE ROBOT V5"), "hold=LOAD tap=GO");
-  Serial.println(F("READY cube-robot v5 (S [seed] | V | M <moves> | L | E | F | Y k | P | R | Q 0|1 | H | K | O | J)"));
+  Serial.println(F("READY cube-robot v5 (S [seed] | V | D | M <moves> | L | E | F | Y k | P | R | Q 0|1 | H | K | O | J)"));
 }
 
 void loop() {
