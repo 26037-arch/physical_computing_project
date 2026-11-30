@@ -1,0 +1,29 @@
+{
+  "name": "v5-poster-remotion",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "큐브 풀이 로봇 포스터 (세로 B4) — Remotion 으로 다시 만든 정지 PDF + 움직이는 루프. 제출용 아님 (제출본은 v5/poster)",
+  "scripts": {
+    "data": "node scripts/data.mjs",
+    "check": "node scripts/data.mjs && node scripts/check.mjs",
+    "studio": "node scripts/data.mjs && remotion studio src/index.jsx",
+    "still": "node scripts/data.mjs && node scripts/still.mjs",
+    "stills": "node scripts/data.mjs && node scripts/still.mjs --frames",
+    "loop": "node scripts/data.mjs && node scripts/loop.mjs"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "5.2.8",
+    "@react-three/fiber": "9.8.2",
+    "@remotion/bundler": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "@remotion/three": "4.0.547",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.547",
+    "three": "0.172.0"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+out/bundle/
+out/*.tmp.*
+src/generated/
+public/web_*.png
