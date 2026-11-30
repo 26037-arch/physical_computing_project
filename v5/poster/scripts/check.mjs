@@ -92,7 +92,7 @@ for (const line of lines) {
 const cut = (s) => s.slice(0, 16);
 const fmtShow = (s) => cut(s.replace(/%l?u/g, '#'));
 const lcdBoxes = page.querySelectorAll('[data-lcd]');
-ok(lcdBoxes.length >= 4, `LCD 상자가 ${lcdBoxes.length}개 — 사용 4단계마다 하나씩 있어야 한다`);
+ok(lcdBoxes.length >= 3, `LCD 상자가 ${lcdBoxes.length}개 — 장착·보내기·꺼내기 단계마다 있어야 한다`);
 for (const box of lcdBoxes) {
   const rows = box.querySelectorAll('.lrow');
   const want = rows.map((r, i) => decode(r.getAttribute('data-lcd' + i)));
@@ -107,6 +107,13 @@ for (const el of page.querySelectorAll('[data-lcdtxt]')) {
   ok(txt(el) === s && lits.some((l) => cut(l) === s || l === s), `LCD 문구 "${s}" 가 main.ino 문자열에 없다`);
 }
 
+// ---- 2b) 웹 화면 버튼 이름 ----
+const webHtml = readFileSync(path.join(REPO, 'v5', 'web', 'index.html'), 'utf8');
+const webNames = [...webHtml.matchAll(/<span class="t">([^<]+)<\/span>|<button[^>]*>([^<]+)<\/button>/g)].map((m) => (m[1] || m[2]).trim());
+for (const el of page.querySelectorAll('[data-web]')) {
+  const n = decode(el.getAttribute('data-web'));
+  ok(webNames.includes(n) && txt(el) === n, `웹 버튼 "${n}" 이 v5/web/index.html 에 없다`);
+}
 // ---- 3) 명령 ----
 for (const el of page.querySelectorAll('[data-cmd]')) {
   const L = el.getAttribute('data-cmd');

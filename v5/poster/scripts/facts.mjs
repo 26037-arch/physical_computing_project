@@ -158,8 +158,12 @@ export function loadFacts() {
     loaded: two(/cube\.reset\(\); lcdShow\(F\("([^"]*)"\), "([^"]*)"\)/, 'doLoad 장착'),
     remove: two(/if \(wasLoaded\) lcdShow\(F\("([^"]*)"\), "([^"]*)"\)/, 'doLoad 배출'),
     scrambled: [ino.match(/lcdShow\(F\("(SCRAMBLED[^"]*)"\), row1\)/)[1], fmtOf(/snprintf\(row1, sizeof\(row1\), "(seed[^"]*)"/, 'seed')],
+    stateSet: two(/STATE OK"\)\);[\s\S]*?lcdShow\(F\("([^"]*)"\), "([^"]*)"\)/, 'doSetState 성공'),
+    bad: [(ino.match(/void doSetState[\s\S]*?fail\(F\("([^"]*)"\), row1\)/) || [])[1], 'row1'],
     solved: [ino.match(/solved \? F\("([^"]*)"\)/)[1], fmtOf(/snprintf\(row1, sizeof\(row1\), "(%umv[^"]*)"/, 'solved')],
   };
+  if (!lcd.bad[0]) throw new Error('facts: doSetState 실패 LCD 를 못 찾음');
+  if (!/case 'C': doSetState/.test(ino)) throw new Error('facts: C 명령이 main.ino 에 없다');
   if (!/cube\.reset\(\); lcdShow\(F\("CUBE LOADED"/.test(ino)) throw new Error('facts: 장착 때 cube.reset() 이 없다 — 포스터의 "장착 = 다 맞춘 상태로 다시 셈" 문구 재검토');
 
   return {

@@ -64,6 +64,12 @@ const step = (n, kind, title, text, scr) => `
     <span class="bt">${btnIcon(kind, G)}<b>${kind === 'long' ? '길게' : '짧게'}</b></span>
     <div class="st"><b class="stt">${title}</b><span>${text}</span></div>${lcd(...scr)}</div>`;
 
+// 웹 화면 버튼 이름 (check.mjs 가 v5/web/index.html 에 있는지 대조)
+const web = (name) => `<span class="webbtn" data-web="${esc(name)}">${esc(name)}</span>`;
+const wstep = (n, title, text, right) => `
+  <div class="step"><span class="sn">${ok(String(n), '단계 번호')}</span>
+    <div class="st"><span><b class="stt">${title}</b>&nbsp; ${text}</span></div>${right}</div>`;
+
 const html = `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <title>큐브 풀이 로봇 — 포스터</title>
@@ -102,15 +108,18 @@ h2.sec i{display:block;width:4.2mm;height:4.2mm;border-radius:0.8mm;flex:none}
 .product{width:108mm;height:68mm;border-radius:2mm;overflow:hidden;background:#eef2f4}
 .product img{width:100%;height:100%;object-fit:cover;display:block}
 .cap2{font-size:9pt;color:${MUTED};margin-top:1.6mm}
-.kv{display:grid;grid-template-columns:20mm 1fr;gap:1.6mm 0;font-size:10.5pt;line-height:1.45;align-items:baseline}
+.kv{display:grid;grid-template-columns:24mm 1fr;gap:1.6mm 0;font-size:10.5pt;line-height:1.45;align-items:baseline}
 .main > div > .kv{margin-top:4mm}
 .kv .k{font-weight:700}
+.prep{margin-top:0!important;margin-bottom:1mm}
+.webbtn{display:inline-block;white-space:nowrap;font-size:9.5pt;font-weight:700;color:#fff;background:#2563eb;border-radius:1mm;padding:0 1.4mm;line-height:1.45}
+.webshot{width:52mm;border:0.3mm solid #cfd5d9;border-radius:1mm;display:block}
 .warnic{vertical-align:-0.4mm}
 .fix{margin-top:4mm;border-top:0.3mm solid #cfd5d9;padding-top:4mm}
 .fix .fh{display:block;font-size:10.5pt;margin-bottom:1.6mm}
 .fix .kv{font-size:10pt}
 .steps{display:flex;flex-direction:column;margin-top:4mm;border-top:0.3mm solid #cfd5d9}
-.step{display:grid;grid-template-columns:8mm 12mm 1fr auto;gap:0 3mm;align-items:center;padding:4mm 0;border-bottom:0.3mm solid #cfd5d9}
+.step{display:grid;grid-template-columns:8mm 1fr auto;gap:0 3mm;align-items:center;padding:3mm 0;border-bottom:0.3mm solid #cfd5d9}
 .step .lcd{justify-self:end}
 .sn{font-family:'JBM',monospace;font-weight:800;font-size:24pt;color:${G};line-height:1}
 .bt{display:flex;flex-direction:column;align-items:center;gap:0.8mm;font-size:9.5pt;line-height:1.1;text-align:center}
@@ -123,7 +132,7 @@ h2.sec i{display:block;width:4.2mm;height:4.2mm;border-radius:0.8mm;flex:none}
 .lc{font-family:'JBM',monospace;font-size:10pt;font-weight:700;color:${LCD.ink};text-align:center;line-height:4.8mm;white-space:pre;border-right:0.1mm solid #cbd8a0}
 .lc.v{color:#7c8a5a;font-size:8pt}
 .lcdtxt{white-space:nowrap;font-family:'JBM',monospace;font-size:9.5pt;background:${LCD.bg};color:${LCD.ink};padding:0 0.8mm;font-weight:700;border-radius:0.4mm}
-.again{margin-top:4mm;padding-left:26mm;font-size:10.5pt;line-height:1.5}
+.again{margin-top:4mm;padding-left:11mm;font-size:10.5pt;line-height:1.5}
 .hint{font-size:10.5pt;line-height:1.45}
 /* 카드 3장 */
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:7mm}
@@ -167,29 +176,30 @@ h2.sec i{display:block;width:4.2mm;height:4.2mm;border-radius:0.8mm;flex:none}
     ${head('white', '', '최종 산출물')}
     <div class="product"><img src="../img/product.png" alt="최종 산출물"></div>
     <div class="cap2">${esc(productCaption)}</div>
-    <div class="kv">
-      <b class="k">준비</b><span>${f('vmot')} V 어댑터(모터) · USB(보드) · ${f('servoV')} V 어댑터(서보) · <b style="white-space:nowrap">다 맞춘 큐브</b></span>
-      <b class="k">전원</b><span>${lcdTxt(D.lcd.idle[0])} — 컵의 홈이 정확히 뒤를 향하는지 본다.</span>
-    </div>
     <div class="fix">
       <b class="fh">안 될 때</b>
       <div class="kv">
-        <span class="k">${lcdTxt('ABORTED')}</span><span>장착 전이다 → 길게 눌러 큐브부터 넣는다.</span>
-        <span class="k">멈추기·걸림</span><span>버튼이 안 먹는다 → UNO <b>RESET</b> → 길게 → 손으로 맞춰 넣고 길게.</span>
+        <span class="k">${lcdTxt(D.lcd.bad[0])}</span><span>배치를 잘못 칠했다 → 웹이 알려 주는 칸을 다시 칠하고 ${web('배치 보내기')}.</span>
+        <span class="k">${lcdTxt('ABORTED')}</span><span>장착 전이다 → ${web('후드 열기')} ${web('큐브 넣고 장착')} 부터.</span>
+        <span class="k">연결 안 됨</span><span>USB 를 다시 꽂고 ${web('로봇 연결')}.</span>
+        <span class="k">멈추기·걸림</span><span>도는 중엔 버튼이 안 먹는다 → UNO <b>RESET</b> → 큐브를 꺼내 손으로 맞추고 다시 시작.</span>
         <span class="k"><svg class="warnic" viewBox="0 0 10 9" width="3.6mm" height="3.2mm"><path d="M5 0.6 L9.5 8.4 H0.5 Z" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linejoin="round"/><path d="M5 3.4 V5.8" stroke="${INK}" stroke-width="0.9"/><circle cx="5" cy="7.1" r="0.5" fill="${INK}"/></svg> 전원</span><span><b>${f('vmot')} V 만 끄면 서보(${f('servoV')} V)는 계속 움직인다.</b></span>
       </div>
     </div>
   </div>
   <div>
     ${head('green', '', '사용 방법')}
-    <div class="hint">버튼 하나 — <b>짧게</b> = 섞기·풀기 · <b>길게(${f('longS')} s)</b> = 넣기·꺼내기</div>
-    <div class="steps">
-      ${step(1, 'long', '큐브 넣기', '<b>다 맞춘</b> 큐브를 흰색 아래 · 초록 앞으로', D.lcd.place)}
-      ${step(2, 'long', '장착', '보드가 다 맞춘 상태로 다시 센다', D.lcd.loaded)}
-      ${step(3, 'short', '섞기', `로봇이 무작위 ${f('scrambleLen')}수를 직접 돌리며 기록`, D.lcd.scrambled)}
-      ${step(4, 'short', '풀기', `계산 후 실행<br>보통 약&nbsp;${f('avg30s')}&nbsp;s(계산값)`, D.lcd.solved)}
+    <div class="kv prep">
+      <b class="k">준비</b><span>${f('vmot')} V 어댑터 → 모터 · USB → <b>노트북</b> · ${f('servoV')} V 어댑터 → 서보. 컵의 홈이 뒤를 향하는지 본다.</span>
+      <b class="k">웹 열기</b><span>노트북에서 <span class="mono">v5/web/index.html</span> 더블클릭 (Chrome/Edge, 인터넷 불필요) → ${web('로봇 연결')}</span>
     </div>
-    <div class="again">${lcdTxt(D.lcd.solved[0])} 에서 <b>짧게</b> = 다시 섞기 · <b>길게</b> = 꺼내기 ${lcdTxt(D.lcd.remove[0])}</div>
+    <div class="steps">
+      ${wstep(1, '칠하기', `큐브를 <b>흰색 위 · 초록 앞</b>으로 들고 화면 안내대로 ${ok('6', '정의: 큐브 6면')}면을 칠한다 → "검사 통과"`, `<img class="webshot" src="../../web/shots/01_initial.png" alt="웹 화면">`)}
+      ${wstep(2, '장착', `${web('후드 열기')} → 큐브를 <b>흰색 아래 · 초록 앞</b>으로 컵에 넣고 ${web('큐브 넣고 장착')}`, lcd(...D.lcd.loaded))}
+      ${wstep(3, '보내기 · 풀기', `${web('배치 보내기')} → ${web('풀기')} → 계산 후 실행, 끝나면 ${lcdTxt(D.lcd.solved[0])}`, lcd(...D.lcd.stateSet))}
+      ${wstep(4, '꺼내기', `${web('꺼내기')} → 후드가 젖혀지면 큐브를 꺼낸다`, lcd(...D.lcd.remove))}
+    </div>
+    <div class="again"><b>버튼만으로</b>(노트북 없을 때): <b>길게(${f('longS')} s)</b> = 장착·꺼내기 · <b>짧게</b> = 로봇이 직접 섞기 → 다시 <b>짧게</b> = 풀기</div>
   </div>
 </section>
 
@@ -245,7 +255,7 @@ addEventListener('load', async () => {
     else pt = parseFloat(getComputedStyle(el).fontSize) * 0.75;
     if (pt < minPt) { minPt = pt; minWhere = n.nodeValue.trim().slice(0, 20); }
     if (pt < 6.95) bad.push('7 pt 미만 ' + pt.toFixed(2) + 'pt "' + n.nodeValue.trim().slice(0, 20) + '"');
-    if (el.closest('.lead,.st,.kv,.fix,.again,.hint,.card .txt,.parts,.more') && !el.closest('code,.lcd') && pt < 9.95) bad.push('본문 10 pt 미만 ' + pt.toFixed(2) + 'pt "' + n.nodeValue.trim().slice(0, 20) + '"');
+    if (el.closest('.lead,.st,.kv,.fix,.again,.hint,.card .txt,.parts,.more') && !el.closest('code,.lcd,.webbtn') && pt < 9.95) bad.push('본문 10 pt 미만 ' + pt.toFixed(2) + 'pt "' + n.nodeValue.trim().slice(0, 20) + '"');
   }
   document.body.dataset.minPt = minPt.toFixed(2) + ' ' + minWhere;
   const mono = [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'JBM' && f.status === 'loaded');
