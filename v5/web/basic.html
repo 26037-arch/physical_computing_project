@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>큐브 풀이 로봇 V5 — 배치 입력</title>
+<!-- v5/web/index.html — 노트북에서 큐브 배치를 칠해 Web Serial(115200)로 로봇에 보내는 단일 파일 페이지.
+     외부 파일·CDN 없음. 더블클릭(file://)으로 연다. Chrome / Edge 전용(Web Serial).
+     검사 코드(id="cube-core")는 v5/web/check.mjs 가 그대로 꺼내 시험한다 — 이 블록은 DOM 을 쓰지 않는다. -->
+<style>
+  :root{
+    --bg:#eef1f4; --panel:#fff; --ink:#1d2730; --sub:#5b6873; --line:#d5dbe1;
+    --accent:#1f6feb; --ok:#1a8f4c; --bad:#d23c3c; --warn:#c77700;
+    --cell:37px; --gap:3px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;font-size:14px}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:14px;padding:8px 16px;background:#1d2730;color:#fff}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  header .sp{flex:1}
+  #connState{display:flex;align-items:center;gap:7px;font-size:14px}
+  #connState .dot{width:11px;height:11px;border-radius:50%;background:#8a96a0}
+  #connState.on .dot{background:#3fd27a}
+  #connState.err .dot{background:#ff6b6b}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:7px;padding:6px 12px}
+  button:hover:not(:disabled){border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  #btnConnect{background:var(--accent);color:#fff;border:none;font-weight:700;padding:7px 16px}
+  main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:12px;padding:10px 14px;min-height:0}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:0}
+  #left{display:flex;flex-direction:column;gap:8px}
+  #guide h2{font-size:19px;margin:0 0 5px}
+  #guide ul{margin:0;padding-left:18px;color:var(--sub);font-size:13px;line-height:1.5}
+  #guide b{color:var(--ink)}
+  #workRow{display:flex;gap:16px;flex:1;min-height:0}
+  #net{display:grid;grid-template-columns:repeat(12,var(--cell));grid-template-rows:repeat(9,var(--cell));gap:var(--gap);
+    user-select:none;touch-action:none;align-self:flex-start}
+  .face{display:contents}
+  .cell{border-radius:5px;border:2px solid #2a333b;cursor:crosshair;position:relative}
+  .cell.center{cursor:not-allowed;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#222b;text-align:center;line-height:1.05}
+  .cell.faceTop{box-shadow:inset 0 3px 0 #0007}
+  .cell.bad{outline:3px solid var(--bad);outline-offset:1px;animation:blink 1s infinite}
+  @keyframes blink{50%{outline-color:transparent}}
+  .tag{font-size:11px;color:var(--sub);display:flex;align-items:flex-end;padding:0 0 2px 1px;white-space:nowrap}
+  #side{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+  #palette{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .pal{display:flex;align-items:center;gap:7px;padding:5px 8px;border:2px solid var(--line);border-radius:8px;background:#fff}
+  .pal .sw{width:22px;height:22px;border-radius:5px;border:2px solid #2a333b;flex:none}
+  .pal .nm{font-weight:700}
+  .pal .ct{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--sub)}
+  .pal .ct.off{color:var(--bad);font-weight:700}
+  .pal.sel{border-color:var(--accent);box-shadow:0 0 0 2px #1f6feb44}
+  #check{border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;flex:1;min-height:0;overflow:auto}
+  #check.ok{background:#e6f5ec;color:#0f5f32}
+  #check.bad{background:#fdecec;color:#8b1f1f}
+  #check .head{font-weight:700;font-size:15px;margin-bottom:2px}
+  #check ul{margin:2px 0 0;padding-left:18px}
+  #leftBtns{display:flex;gap:6px;flex-wrap:wrap}
+  #right{display:flex;flex-direction:column;gap:8px;position:relative}
+  .step{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:7px 12px;border:2px solid var(--line);border-radius:10px;background:#fff}
+  .step .no{font-size:24px;font-weight:800;color:#9aa5ae;width:30px;text-align:center;flex:none}
+  .step .t{font-size:16px;font-weight:700}
+  .step .d{font-size:12px;color:var(--sub)}
+  .step.next{border-color:var(--accent);background:#eef4ff;box-shadow:0 0 0 3px #1f6feb33}
+  .step.next .no{color:var(--accent)}
+  .step.done .no{color:var(--ok)}
+  #extras{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  #extras button{padding:5px 4px;font-size:13px}
+  #prog{border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+  #progText{font-weight:700;font-size:14px}
+  #bar{height:8px;background:#e3e8ec;border-radius:4px;margin-top:5px;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  #logBox{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
+  #log{flex:1;min-height:0;overflow:auto;background:#141c22;color:#cfe3d6;border-radius:8px;padding:6px 8px;
+    font:12px/1.4 Consolas,"D2Coding",monospace;white-space:pre-wrap;word-break:break-all}
+  #log .tx{color:#8cc4ff}
+  #log .sys{color:#e8c46a}
+  #log .er{color:#ff8a8a}
+  #cmdRow{display:flex;gap:6px}
+  #cmdRow input{flex:1;font:13px Consolas,monospace;padding:5px 8px;border:1px solid var(--line);border-radius:6px}
+  #doneBig{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    background:#1a8f4cee;color:#fff;border-radius:10px;z-index:5;cursor:pointer;text-align:center}
+  #doneBig.show{display:flex}
+  #doneBig .big{font-size:56px;font-weight:800}
+  #doneBig.fail{background:#d23c3cee}
+  #notice{display:none;background:#fff3d6;color:#6b4600;border-bottom:1px solid #f0d58a;padding:6px 16px;font-weight:700}
+  #notice.show{display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>큐브 풀이 로봇 V5 — 배치 입력</h1>
+  <span class="sp"></span>
+  <span id="connState"><span class="dot"></span><span id="connText">연결 안 됨 (오프라인 모드: 칠하기·검사만)</span></span>
+  <button id="btnConnect">로봇 연결</button>
+</header>
+<div id="notice">이 브라우저는 로봇 연결(Web Serial)을 지원하지 않습니다. Chrome 또는 Edge 로 이 파일을 여세요. 칠하기·검사는 그대로 쓸 수 있습니다.</div>
+<main>
+  <section id="left" class="panel">
+    <div id="guide">
+      <h2>큐브를 흰색 위 · 초록 앞으로 들고 각 면을 칠하세요</h2>
+      <ul>
+        <li><b>앞(초록)·오른쪽(빨강)·뒤(파랑)·왼쪽(주황)</b>: 흰색을 계속 위로 둔 채 큐브를 옆으로 돌려 그 면을 정면에 놓고 본 그대로 칠한다. 면의 윗줄 = 흰색 쪽.</li>
+        <li><b>위(흰색)</b>: 초록 면이 바닥을 향하도록 큐브를 앞으로 넘겨 흰 면을 정면에 놓는다. 그림 아랫줄 = 초록 쪽.</li>
+        <li><b>아래(노랑)</b>: 초록 면이 위를 향하도록 큐브를 뒤로 넘겨 노란 면을 정면에 놓는다. 그림 윗줄 = 초록 쪽.</li>
+      </ul>
+    </div>
+    <div id="workRow">
+      <div id="net"></div>
+      <div id="side">
+        <div id="palette"></div>
+        <div id="leftBtns">
+          <button id="btnReset">초기화 (다 맞춘 상태)</button>
+          <button id="btnReadState" disabled>로봇 상태 읽기 (P)</button>
+        </div>
+        <div id="check"></div>
+      </div>
+    </div>
+  </section>
+  <section id="right" class="panel">
+    <button class="step" id="step1" data-step="1" disabled><span class="no">1</span><span><span class="t">후드 열기</span><br><span class="d">로봇 후드가 뒤로 젖혀진다 (명령 L)</span></span></button>
+    <button class="step" id="step2" data-step="2" disabled><span class="no">2</span><span><span class="t">큐브 넣고 장착</span><br><span class="d">칠한 큐브를 흰색 아래 · 초록 앞(관중 쪽)으로 컵에 넣은 뒤 누른다 (L)</span></span></button>
+    <button class="step" id="step3" data-step="3" disabled><span class="no">3</span><span><span class="t">배치 보내기</span><br><span class="d" id="step3d">왼쪽 검사가 통과해야 보낼 수 있다 (C)</span></span></button>
+    <button class="step" id="step4" data-step="4" disabled><span class="no">4</span><span><span class="t">풀기</span><br><span class="d">로봇이 계산 후 실행한다 (V)</span></span></button>
+    <div id="extras">
+      <button id="btnEject" disabled title="E">꺼내기</button>
+      <button id="btnDemo" disabled title="D">시연 D</button>
+      <button id="btnModelReset" disabled title="R">모델 리셋</button>
+      <button id="btnP" disabled title="P">상태 읽기</button>
+    </div>
+    <div id="prog"><div id="progText">대기 중</div><div id="bar"><i></i></div></div>
+    <div id="logBox">
+      <div id="log"></div>
+      <div id="cmdRow"><input id="cmd" placeholder="직접 명령 (예: P) — Enter 로 보냄" disabled><button id="btnClear">로그 지우기</button></div>
+    </div>
+    <div id="doneBig"><div class="big">완료!</div><div id="doneSub"></div><div style="font-size:13px">눌러서 닫기</div></div>
+  </section>
+</main>
+
+<script id="cube-core">
+// ---- 큐브 검사 핵심 (DOM 없음) — v5/sim/cube.js 의 위치표를 그대로 옮겼다 ----
+(function (g) {
+  'use strict';
+  const FACES = 'URFDLB';
+  // 색 정의: v5/sim/app.js colors[] 와 같다 (U 흰, R 빨, F 초, D 노, L 주, B 파)
+  const COLOR = { U: '#f6f4e9', R: '#de413f', F: '#35b76f', D: '#ffd742', L: '#ff893e', B: '#3483d7' };
+  const COLOR_NAME = { U: '흰', R: '빨', F: '초', D: '노', L: '주', B: '파' };
+  const COLOR_FULL = { U: '흰색', R: '빨간색', F: '초록색', D: '노란색', L: '주황색', B: '파란색' };
+  // 스티커 위치표 (U1..U9=0..8, R=9.., F=18.., D=27.., L=36.., B=45..) — cube.js 와 같아야 한다 (check.mjs 가 비교)
+  const CORNER_FACELET = [[8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11], [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51]];
+  const EDGE_FACELET = [[5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25], [30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14]];
+  const CORNER_NAMES = ['URF', 'UFL', 'ULB', 'UBR', 'DFR', 'DLF', 'DBL', 'DRB'];   // = CORNER_COLOR
+  const EDGE_NAMES = ['UR', 'UF', 'UL', 'UB', 'DR', 'DF', 'DL', 'DB', 'FR', 'FL', 'BL', 'BR'];
+  // 전개도(십자형) 자리: 12×9 칸 격자에서 각 면 왼위 칸의 (열, 행)
+  const NET = { U: [3, 0], L: [0, 3], F: [3, 3], R: [6, 3], B: [9, 3], D: [3, 6] };
+  // 각 면을 어떻게 보고 칠하는가 (x=오른쪽 R, y=위 U, z=앞 F). n=면 법선, up=그림 윗쪽, right=그림 오른쪽.
+  //   U: 초록이 그림 아래 → up=뒤(B).  D: 초록이 그림 위 → up=앞(F).  R/F/L/B: 흰색이 위, 정면에서 본 그대로.
+  const VIEW = {
+    U: { n: [0, 1, 0], up: [0, 0, -1], right: [1, 0, 0] },
+    R: { n: [1, 0, 0], up: [0, 1, 0], right: [0, 0, -1] },
+    F: { n: [0, 0, 1], up: [0, 1, 0], right: [1, 0, 0] },
+    D: { n: [0, -1, 0], up: [0, 0, 1], right: [1, 0, 0] },
+    L: { n: [-1, 0, 0], up: [0, 1, 0], right: [0, 0, 1] },
+    B: { n: [0, 0, -1], up: [0, 1, 0], right: [-1, 0, 0] },
+  };
+  const solved = () => { let s = ''; for (const f of FACES) s += f.repeat(9); return s; };
+  // 스티커 번호 → 그 스티커가 붙은 조각의 좌표(각 성분 -1..1)
+  function cubiePos(idx) {
+    const v = VIEW[FACES[(idx / 9) | 0]], k = idx % 9, r = (k / 3) | 0, c = k % 3;
+    return [0, 1, 2].map(a => v.n[a] + (c - 1) * v.right[a] + (1 - r) * v.up[a]);
+  }
+  const pieceName = s => s.split('').map(ch => COLOR_NAME[ch] || '?').join('·');
+
+  // 54자 문자열 검사. 반환: { ok, counts, bad:[스티커 번호], errors:[문장] }
+  function validate(fc) {
+    const errors = [], bad = new Set(), counts = { U: 0, R: 0, F: 0, D: 0, L: 0, B: 0 };
+    if (typeof fc !== 'string' || fc.length !== 54 || /[^URFDLB]/.test(fc))
+      return { ok: false, counts, bad: [], errors: ['54칸 URFDLB 문자열이 아닙니다'] };
+    for (const ch of fc) counts[ch]++;
+    for (const f of FACES) if (counts[f] !== 9) errors.push(COLOR_FULL[f] + '이 ' + counts[f] + '칸 — 9칸이어야 합니다');
+    for (let f = 0; f < 6; f++) if (fc[f * 9 + 4] !== FACES[f]) { errors.push(FACES[f] + ' 면 가운데 칸 색이 틀렸습니다'); bad.add(f * 9 + 4); }
+    // 코너: U/D 색이 있는 칸이 방향, 나머지 두 색을 시계 순서로 읽어 조각을 찾는다 (Kociemba FaceCube 와 같은 방법)
+    const cp = [], co = [], ep = [], eo = [], cSeen = {}, eSeen = {};
+    let piecesOk = true;
+    for (let i = 0; i < 8; i++) {
+      const cols = CORNER_FACELET[i].map(k => fc[k]);
+      const ud = [0, 1, 2].filter(n => cols[n] === 'U' || cols[n] === 'D');
+      let j = -1;
+      if (ud.length === 1) {
+        const o = ud[0], c1 = cols[(o + 1) % 3], c2 = cols[(o + 2) % 3], c0 = cols[o];
+        j = CORNER_NAMES.findIndex(nm => nm[0] === c0 && nm[1] === c1 && nm[2] === c2);
+        co[i] = o;
+      }
+      if (j < 0) {
+        piecesOk = false; CORNER_FACELET[i].forEach(k => bad.add(k));
+        errors.push('코너 [' + pieceName(cols.join('')) + '] — 이런 색 조합의 코너는 없습니다');
+        continue;
+      }
+      cp[i] = j; (cSeen[j] = cSeen[j] || []).push(i);
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = fc[EDGE_FACELET[i][0]], b = fc[EDGE_FACELET[i][1]];
+      let j = EDGE_NAMES.indexOf(a + b), o = 0;
+      if (j < 0) { j = EDGE_NAMES.indexOf(b + a); o = 1; }
+      if (j < 0) {
+        piecesOk = false; EDGE_FACELET[i].forEach(k => bad.add(k));
+        errors.push('엣지 [' + pieceName(a + b) + '] — 이런 색 조합의 엣지는 없습니다');
+        continue;
+      }
+      ep[i] = j; eo[i] = o; (eSeen[j] = eSeen[j] || []).push(i);
+    }
+    for (const j in cSeen) if (cSeen[j].length > 1) {
+      piecesOk = false; cSeen[j].forEach(i => CORNER_FACELET[i].forEach(k => bad.add(k)));
+      errors.push('코너 [' + pieceName(CORNER_NAMES[j]) + '] 가 ' + cSeen[j].length + '번 나옵니다');
+    }
+    for (const j in eSeen) if (eSeen[j].length > 1) {
+      piecesOk = false; eSeen[j].forEach(i => EDGE_FACELET[i].forEach(k => bad.add(k)));
+      errors.push('엣지 [' + pieceName(EDGE_NAMES[j]) + '] 가 ' + eSeen[j].length + '번 나옵니다');
+    }
+    if (piecesOk) {
+      const tw = co.reduce((s, x) => s + x, 0) % 3, fl = eo.reduce((s, x) => s + x, 0) % 2;
+      if (tw) errors.push('코너 하나가 제자리에서 비틀려 있습니다 (꼬임 합 ' + tw + ') — 코너 색 순서를 다시 확인하세요');
+      if (fl) errors.push('엣지 하나가 뒤집혀 있습니다 (뒤집힘 합 홀수) — 엣지 두 색을 다시 확인하세요');
+      if (parity(cp) !== parity(ep)) errors.push('두 조각이 맞바뀌어 있습니다 (패리티) — 옆 칸끼리 바꿔 칠하지 않았는지 확인하세요');
+    }
+    return { ok: errors.length === 0, counts, bad: [...bad].sort((x, y) => x - y), errors, cp, co, ep, eo };
+  }
+  function parity(p) { let s = 0; for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) if (p[i] > p[j]) s++; return s & 1; }
+
+  g.CubeCore = { FACES, COLOR, COLOR_NAME, CORNER_FACELET, EDGE_FACELET, CORNER_NAMES, EDGE_NAMES, NET, VIEW, solved, cubiePos, validate, pieceName };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+
+<script>
+(function () {
+  'use strict';
+  const C = window.CubeCore, $ = id => document.getElementById(id);
+  const CENTER_LABEL = { U: '위', R: '오른쪽', F: '앞', D: '아래', L: '왼쪽', B: '뒤' };
+  const TAG = { U: '위 (흰) — 아랫줄이 초록 쪽', L: '왼쪽 (주)', F: '앞 (초)', R: '오른쪽 (빨)', B: '뒤 (파)', D: '아래 (노) — 윗줄이 초록 쪽' };
+  const PAL_ORDER = ['U', 'R', 'F', 'D', 'L', 'B'];
+  let fc = C.solved().split('');
+  let brush = 'U', painting = false;
+  const cells = [];
+
+  // ---- 전개도 ----
+  const net = $('net');
+  for (let f = 0; f < 6; f++) {
+    const face = C.FACES[f], [c0, r0] = C.NET[face];
+    const tag = document.createElement('div');
+    tag.className = 'tag'; tag.textContent = TAG[face];
+    // 면 이름: U·D 는 면 오른쪽 빈 칸, L·R·B 는 면 바로 위 빈 칸, F 는 가운데 칸 글자로 충분
+    if (face === 'U') { tag.style.gridColumn = '7 / 13'; tag.style.gridRow = '1'; tag.style.alignItems = 'flex-start'; }
+    else if (face === 'D') { tag.style.gridColumn = '7 / 13'; tag.style.gridRow = '9'; }
+    else if (face === 'F') { tag.style.display = 'none'; }
+    else { tag.style.gridColumn = (c0 + 1) + ' / ' + (c0 + 4); tag.style.gridRow = '3'; }
+    net.appendChild(tag);
+    for (let k = 0; k < 9; k++) {
+      const idx = f * 9 + k, el = document.createElement('div');
+      el.className = 'cell' + (k === 4 ? ' center' : '') + (k < 3 ? ' faceTop' : '');
+      el.style.gridColumn = String(c0 + (k % 3) + 1);
+      el.style.gridRow = String(r0 + ((k / 3) | 0) + 1);
+      el.dataset.idx = idx;
+      if (k === 4) el.textContent = CENTER_LABEL[face];
+      net.appendChild(el); cells[idx] = el;
+    }
+  }
+  function paintCell(idx) {
+    if (idx % 9 === 4 || fc[idx] === brush) return;
+    fc[idx] = brush; refresh();
+  }
+  net.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.cell'); if (!el) return;
+    painting = true; paintCell(+el.dataset.idx); e.preventDefault();
+  });
+  net.addEventListener('pointerover', e => {
+    if (!painting) return;
+    const el = e.target.closest('.cell'); if (el) paintCell(+el.dataset.idx);
+  });
+  window.addEventListener('pointerup', () => { painting = false; });
+
+  // ---- 팔레트 ----
+  const pal = $('palette'), palEls = {};
+  PAL_ORDER.forEach((f, i) => {
+    const b = document.createElement('button');
+    b.className = 'pal'; b.title = '단축키 ' + (i + 1);
+    b.innerHTML = '<span class="sw" style="background:' + C.COLOR[f] + '"></span><span class="nm">' + C.COLOR_NAME[f] + '</span><span class="ct"></span>';
+    b.onclick = () => { brush = f; refresh(); };
+    pal.appendChild(b); palEls[f] = b;
+  });
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    const n = +e.key; if (n >= 1 && n <= 6) { brush = PAL_ORDER[n - 1]; refresh(); }
+  });
+
+  let last = null;
+  function refresh() {
+    const s = fc.join(''), v = C.validate(s); last = v;
+    const badSet = new Set(v.bad);
+    for (let i = 0; i < 54; i++) {
+      cells[i].style.background = C.COLOR[fc[i]];
+      cells[i].classList.toggle('bad', badSet.has(i));
+    }
+    for (const f of PAL_ORDER) {
+      palEls[f].classList.toggle('sel', f === brush);
+      const ct = palEls[f].querySelector('.ct');
+      ct.textContent = v.counts[f] + '/9'; ct.classList.toggle('off', v.counts[f] !== 9);
+    }
+    const ck = $('check');
+    if (v.ok) {
+      ck.className = 'ok';
+      ck.innerHTML = '<div class="head">검사 통과 — 풀 수 있는 배치입니다</div>' +
+        (s === C.solved() ? '지금은 다 맞춘 상태입니다. 큐브를 보고 칠하세요.' : '③ 배치 보내기를 누를 수 있습니다.');
+    } else {
+      ck.className = 'bad';
+      ck.innerHTML = '<div class="head">검사 실패 — 보낼 수 없습니다</div><ul>' +
+        v.errors.slice(0, 6).map(t => '<li>' + t + '</li>').join('') + (v.errors.length > 6 ? '<li>외 ' + (v.errors.length - 6) + '개</li>' : '') +
+        '</ul>' + (v.bad.length ? '깜빡이는 칸이 문제 조각입니다.' : '');
+    }
+    updateButtons();
+  }
+  $('btnReset').onclick = () => { fc = C.solved().split(''); refresh(); };
+
+  // ---- 시리얼 ----
+  const serialApi = () => window.__fakeSerial || navigator.serial;
+  let port = null, writer = null, reader = null, connected = false;
+  let stage = 0;          // 0: ① 차례, 1: ② 차례, 2: ③ 차례, 3: ④ 차례, 4: 풀이 끝(꺼내기 차례)
+  let solving = false, total = 0, doneMoves = 0, wantState = false;
+
+  function log(text, cls) {
+    const box = $('log'), el = document.createElement('div');
+    if (cls) el.className = cls;
+    el.textContent = text; box.appendChild(el);
+    while (box.childNodes.length > 400) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  function setConn(state, text) {
+    $('connState').className = state; $('connText').textContent = text;
+  }
+  function setProg(text, frac) {
+    $('progText').textContent = text;
+    $('bar').firstChild.style.width = (frac == null ? 0 : Math.max(0, Math.min(1, frac)) * 100) + '%';
+  }
+  function updateButtons() {
+    for (let n = 1; n <= 4; n++) {
+      const b = $('step' + n);
+      b.disabled = !connected || (n === 3 && !(last && last.ok));
+      b.classList.toggle('next', connected && stage === n - 1);
+      b.classList.toggle('done', connected && stage > n - 1);
+    }
+    $('step3d').textContent = (last && last.ok) ? '칠한 배치를 로봇에 보낸다 (C)' : '왼쪽 검사가 통과해야 보낼 수 있다 (C)';
+    for (const id of ['btnEject', 'btnDemo', 'btnModelReset', 'btnP', 'btnReadState', 'cmd']) $(id).disabled = !connected;
+  }
+
+  if (!('serial' in navigator) && !window.__fakeSerial) {
+    $('notice').classList.add('show');
+    setConn('err', '이 브라우저는 연결 불가 — Chrome 또는 Edge 로 여세요');
+  }
+
+  async function connect() {
+    const api = serialApi();
+    if (!api) { $('notice').classList.add('show'); log('Web Serial 미지원 브라우저 — Chrome 또는 Edge 로 여세요', 'er'); return; }
+    if (connected) { await disconnect(); return; }
+    try {
+      port = await api.requestPort();
+      await port.open({ baudRate: 115200 });
+    } catch (e) { log('연결 취소/실패: ' + e.message, 'er'); return; }
+    writer = port.writable.getWriter();
+    connected = true; stage = 0;
+    setConn('on', '연결됨 (115200)'); $('btnConnect').textContent = '연결 끊기';
+    log('[연결됨] 보드가 재시작하면 READY 줄이 나옵니다', 'sys');
+    updateButtons();
+    readLoop();
+  }
+  async function disconnect() {
+    connected = false;
+    try { if (reader) await reader.cancel(); } catch (e) { }
+    try { if (writer) { writer.releaseLock(); } } catch (e) { }
+    try { if (port) await port.close(); } catch (e) { }
+    port = writer = reader = null;
+    setConn('', '연결 안 됨 (오프라인 모드: 칠하기·검사만)'); $('btnConnect').textContent = '로봇 연결';
+    log('[연결 끊김]', 'sys'); updateButtons();
+  }
+  async function readLoop() {
+    const dec = new TextDecoder(); let buf = '';
+    try {
+      reader = port.readable.getReader();
+      while (connected) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let m;
+        while ((m = buf.search(/\r?\n/)) >= 0) {
+          const line = buf.slice(0, m); buf = buf.slice(m + (buf[m] === '\r' ? 2 : 1));
+          if (line.length) onLine(line);
+        }
+      }
+    } catch (e) { log('읽기 오류: ' + e.message, 'er'); }
+    try { reader.releaseLock(); } catch (e) { }
+    if (connected) { setConn('err', '연결이 끊어졌습니다 — 다시 연결하세요'); connected = false; $('btnConnect').textContent = '로봇 연결'; updateButtons(); }
+  }
+  async function send(cmd) {
+    if (!connected || !writer) { log('연결되지 않았습니다', 'er'); return; }
+    log('> ' + cmd, 'tx');
+    await writer.write(new TextEncoder().encode(cmd + '\n'));
+  }
+
+  // 펌웨어 줄 해석 (v5/firmware/main/main.ino·mechanism.cpp 의 문자열)
+  // ERR state <이유> 의 이유 (main.ino doSetState) → 한국어
+  const STATE_ERR = {
+    'length': '54칸이 아닙니다', 'char': 'URFDLB 이외의 글자가 있습니다', 'center': '가운데 칸 색이 틀렸습니다',
+    'count': '색마다 9칸이 아닙니다', 'corner': '없는 색 조합의 코너가 있습니다', 'edge': '없는 색 조합의 엣지가 있습니다',
+    'dup corner': '같은 코너가 두 번 나옵니다', 'dup edge': '같은 엣지가 두 번 나옵니다',
+    'twist': '코너 하나가 비틀려 있습니다', 'flip': '엣지 하나가 뒤집혀 있습니다', 'parity': '두 조각이 맞바뀌어 있습니다 (패리티)',
+  };
+  let justSet = false;
+  function onLine(line) {
+    const wasSet = justSet; justSet = false;
+    log(line, /^(ERR|SOLVE FAILED|ABORTED|LOAD FAILED)/.test(line) ? 'er' : '');
+    let m;
+    if (line.startsWith('READY cube-robot')) { stage = 0; solving = false; setProg('로봇 준비됨 — ① 후드 열기', 0); }
+    else if (line === 'READY TO LOAD') { stage = 1; setProg('후드 열림 — 큐브를 넣고 ② 장착', 0); }
+    else if (line === 'LOADED') { stage = 2; setProg('장착됨 — ③ 배치 보내기', 0); }
+    else if (line.startsWith('STATE OK')) { stage = 3; justSet = true; setProg('배치 입력됨 — ④ 풀기', 0); }
+    else if (line.startsWith('ERR state')) { const why = line.slice(9).trim(); setProg('배치를 로봇이 거부했습니다: ' + (STATE_ERR[why] || why), 0); }
+    else if (line === 'EJECTED') { stage = 0; solving = false; setProg('꺼냈습니다 — 다음 큐브는 ① 부터', 0); }
+    else if (line === 'SOLVING') { solving = true; total = 0; doneMoves = 0; setProg('풀이 계산 중…', 0); }
+    else if ((m = /^TOTAL (\d+)/.exec(line))) { total = +m[1]; doneMoves = 0; setProg('실행 중 0 / ' + total + '수', 0); }
+    else if (solving && /^TURN /.test(line) && total) { doneMoves++; setProg('실행 중 ' + Math.min(doneMoves, total) + ' / ' + total + '수', doneMoves / total); }
+    else if ((m = /^SOLVED ok=(\d)/.exec(line))) {
+      solving = false; const ok = m[1] === '1';
+      const mv = /moves=(\d+)/.exec(line), t = /calc=(\d+)ms exec=(\d+)ms/.exec(line);
+      const sub = (mv ? mv[1] + '수' : '') + (t ? ' · ' + ((+t[1] + +t[2]) / 1000).toFixed(1) + '초' : '');
+      setProg(ok ? '풀이 완료 ' + sub : '실행은 끝났지만 모델이 풀린 상태가 아닙니다', ok ? 1 : 0);
+      if (ok) stage = 4;
+      showDone(ok, ok ? sub : '로봇 모델과 실제가 다릅니다 — 로그 확인');
+    }
+    else if (line === 'ALREADY SOLVED') { setProg(wasSet ? '보낸 배치가 이미 다 맞춘 상태입니다 — 풀 것이 없습니다' : '이미 풀린 상태입니다 (③ 배치를 보냈는지 확인)', 0); }
+    else if (line.startsWith('SOLVE FAILED')) { solving = false; setProg('풀이 실패 — 배치를 다시 확인하세요', 0); }
+    else if (line.startsWith('ABORTED')) { solving = false; setProg('실행 중단: ' + line, 0); }
+    else if (line === 'ERR not loaded') { setProg('큐브가 장착되지 않았습니다 — ①② 부터', 0); }
+    else if (line === 'RESET') { setProg('로봇 모델을 다 맞춘 상태로 리셋했습니다', 0); }
+    else if ((m = /^STATE ([URFDLB]{54})$/.exec(line))) {
+      if (wantState) { wantState = false; fc = m[1].split(''); refresh(); setProg('로봇 상태를 전개도에 옮겼습니다', 0); }
+    }
+    else if (line.startsWith('DEMO SCRAMBLE')) { setProg('시연: 섞는 중…', 0); }
+    updateButtons();
+  }
+  function showDone(ok, sub) {
+    const d = $('doneBig');
+    d.classList.toggle('fail', !ok);
+    d.querySelector('.big').textContent = ok ? '완료!' : '확인 필요';
+    $('doneSub').textContent = sub; d.classList.add('show');
+  }
+  $('doneBig').onclick = () => $('doneBig').classList.remove('show');
+
+  $('btnConnect').onclick = connect;
+  $('step1').onclick = () => send('L');
+  $('step2').onclick = () => send('L');
+  $('step3').onclick = () => { const v = C.validate(fc.join('')); if (!v.ok) { refresh(); return; } send('C ' + fc.join('')); };
+  $('step4').onclick = () => send('V');
+  $('btnEject').onclick = () => send('E');
+  $('btnDemo').onclick = () => send('D');
+  $('btnModelReset').onclick = () => send('R');
+  const readState = () => { wantState = true; send('P'); };
+  $('btnP').onclick = readState; $('btnReadState').onclick = readState;
+  $('cmd').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) { send(e.target.value.trim()); e.target.value = ''; } });
+  $('btnClear').onclick = () => { $('log').innerHTML = ''; };
+
+  // 시험용 훅 (check.mjs): 전개도 읽기·쓰기
+  window.__page = { get fc() { return fc.join(''); }, set(s) { fc = s.split(''); refresh(); }, get stage() { return stage; }, paint: (i, f) => { brush = f; paintCell(i); } };
+  refresh();
+})();
+</script>
+</body>
+</html>

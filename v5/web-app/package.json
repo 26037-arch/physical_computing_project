@@ -1,0 +1,27 @@
+{
+  "name": "v5-web-app",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "V5 배치 입력 웹페이지 v2 (전개도 칠하기 + Web Serial + Remotion Player 3D 미리보기·풀이 애니메이션). 빌드 결과는 단일 HTML v5/web/index.html",
+  "scripts": {
+    "build": "vite build",
+    "check": "node ../web/check.mjs",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "5.2.8",
+    "@react-three/fiber": "9.8.2",
+    "@remotion/player": "4.0.547",
+    "@remotion/three": "4.0.547",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.547",
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "vite": "6.4.6",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

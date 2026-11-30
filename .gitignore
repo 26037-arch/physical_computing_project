@@ -16,3 +16,5 @@ video/**/NotoKR*.ttf
 video/**/consola.ttf
 video/**/assembly_web.json
 video/**/*.part
+v5/web-app/node_modules/
+v5/web-app/dist/
